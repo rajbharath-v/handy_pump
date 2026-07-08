@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pump HMI Pro</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- Icon sprite: all icons are built in here, nothing loads over the network,
+     so the app looks right with zero internet access. -->
+<svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+  <defs>
+    <symbol id="icon-droplet" viewBox="0 0 24 24"><path d="M12 2 C12 2 5 10.5 5 15 a7 7 0 0 0 14 0 C19 10.5 12 2 12 2 Z" fill="currentColor"/></symbol>
+    <symbol id="icon-play" viewBox="0 0 24 24"><path d="M7 4 L19 12 L7 20 Z" fill="currentColor"/></symbol>
+    <symbol id="icon-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
+    <symbol id="icon-repeat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 7 h11 a4 4 0 0 1 4 4 v1"/><path d="M9 4 L4 7 L9 10"/>
+      <path d="M20 17 H9 a4 4 0 0 1 -4 -4 v-1"/><path d="M15 20 L20 17 L15 14"/>
+    </symbol>
+    <symbol id="icon-alert-triangle" viewBox="0 0 24 24">
+      <path d="M12 3 L22 20 H2 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+      <line x1="12" y1="9" x2="12" y2="14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="12" cy="17.5" r="1" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-flask" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10 2 h4 M10 2 v6.5 L4.6 18.5 a2 2 0 0 0 1.8 3 h11.2 a2 2 0 0 0 1.8 -3 L14 8.5 V2"/>
+      <line x1="7.5" y1="15" x2="16.5" y2="15"/>
+    </symbol>
+    <symbol id="icon-scale" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="12" y1="3" x2="12" y2="21"/><line x1="5" y1="7" x2="19" y2="7"/>
+      <circle cx="12" cy="3" r="1.4" fill="currentColor" stroke="none"/>
+      <path d="M5 7 L2 13 a3.2 3.2 0 0 0 6 0 Z"/><path d="M19 7 L16 13 a3.2 3.2 0 0 0 6 0 Z"/>
+      <line x1="8" y1="21" x2="16" y2="21"/>
+    </symbol>
+    <symbol id="icon-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9"/><line x1="12" y1="12" x2="12" y2="7"/><line x1="12" y1="12" x2="15.5" y2="14.5"/>
+    </symbol>
+    <symbol id="icon-list" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/>
+      <circle cx="4.5" cy="6" r="1.4" fill="currentColor" stroke="none"/>
+      <circle cx="4.5" cy="12" r="1.4" fill="currentColor" stroke="none"/>
+      <circle cx="4.5" cy="18" r="1.4" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="icon-gauge" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M4 15 a8 8 0 0 1 16 0"/><line x1="12" y1="15" x2="15.5" y2="10.5"/>
+      <circle cx="12" cy="15" r="1.3" fill="currentColor" stroke="none"/>
+      <line x1="4" y1="15" x2="2.5" y2="15"/><line x1="20" y1="15" x2="21.5" y2="15"/>
+    </symbol>
+    <symbol id="icon-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M12 2.5 v2.2 M12 19.3 v2.2 M4.2 4.2 l1.6 1.6 M18.2 18.2 l1.6 1.6 M2.5 12 h2.2 M19.3 12 h2.2 M4.2 19.8 l1.6 -1.6 M18.2 5.8 l1.6 -1.6"/>
+    </symbol>
+    <symbol id="icon-config" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+      <polygon points="12,3 19,7.5 19,16.5 12,21 5,16.5 5,7.5"/>
+      <line x1="12" y1="12" x2="12" y2="3" stroke-linecap="round"/>
+      <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/>
+      <circle cx="12" cy="3" r="1.4" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="icon-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <rect x="3" y="4" width="18" height="12" rx="1.5"/>
+      <line x1="8" y1="20" x2="16" y2="20"/><line x1="12" y1="16" x2="12" y2="20"/>
+      <line x1="8" y1="10" x2="16" y2="10" stroke-width="1.6"/>
+      <circle cx="8" cy="10" r="1.2" fill="currentColor" stroke="none"/>
+      <circle cx="16" cy="10" r="1.2" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="icon-plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <rect x="9" y="2" width="6" height="8" rx="1"/>
+      <line x1="11" y1="2" x2="11" y2="5"/><line x1="13" y1="2" x2="13" y2="5"/>
+      <path d="M9 10 v3 a3 3 0 0 0 6 0 v-3"/>
+      <line x1="12" y1="16" x2="12" y2="21"/>
+    </symbol>
+    <symbol id="icon-door" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="5" y="3" width="10" height="18" rx="1"/>
+      <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/>
+      <path d="M16 9 h5 M18.5 6.5 L21 9 L18.5 11.5"/>
+    </symbol>
+    <symbol id="icon-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="19" y1="12" x2="5" y2="12"/><path d="M11 6 L5 12 L11 18"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="app-shell">
+
+  <!-- MAIN -->
+  <main class="main-full">
+
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark"><svg class="icon"><use href="#icon-droplet"></use></svg></div>
+        <div class="brand-text">
+          <div class="brand-name">Pump HMI Pro</div>
+          <div class="brand-sub">OEM-KTB010</div>
+        </div>
+      </div>
+      <h1 id="pageTitle">Dashboard</h1>
+      <div class="topbar-right">
+        <div class="conn-pill" id="connPill">
+          <span class="dot" id="connDot"></span>
+          <span id="connText">Connecting…</span>
+        </div>
+        <span id="dateTime" class="datetime"></span>
+      </div>
+    </header>
+
+    <div class="dash-grid">
+      <div class="left-col">
+
+        <!-- DASHBOARD TAB -->
+        <section class="tab-panel" id="tab-dashboard">
+          <div class="lock-banner hidden" id="lockBanner"></div>
+          <div class="card mimic-card">
+            <div class="card-header">
+              <span>Pump 1</span>
+              <span class="badge" id="statusBadge">Stopped</span>
+            </div>
+
+            <div class="mimic-body">
+              <svg width="100%" height="300" viewBox="0 0 440 240" class="mimic-svg">
+                <rect x="40" y="75" width="140" height="90" rx="14" class="housing"/>
+                <circle cx="55" cy="75" r="8" class="housing"/>
+
+                <g id="rotor" class="rotor-group" style="transform-origin:110px 120px;">
+                  <circle cx="110" cy="120" r="38" class="rotor-body"/>
+                  <circle class="roller" cx="110" cy="98" r="11"/>
+                  <circle class="roller" cx="129" cy="131" r="11"/>
+                  <circle class="roller" cx="91" cy="131" r="11"/>
+                  <circle cx="110" cy="120" r="6" class="rotor-hub"/>
+                </g>
+                <path id="dirArrow" d="M 110 92 A 28 28 0 0 1 138 120" class="dir-arrow" marker-end="url(#arrowHead)"/>
+                <defs><marker id="arrowHead" markerWidth="9" markerHeight="9" refX="4.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 Z" class="arrow-fill"/></marker></defs>
+
+                <path d="M 5 120 L 40 120" class="tube"/>
+                <path d="M 180 120 L 260 120 L 260 62" class="tube"/>
+                <g id="flowDots"><circle class="fd" cx="260" cy="115" r="3"/><circle class="fd" cx="260" cy="90" r="3"/></g>
+
+                <path id="drop" d="M 260 62 C 255 62 251 68 251 73 C 251 78 255 83 260 83 C 265 83 269 78 269 73 C 269 68 265 62 260 62 Z" class="liquid-fill" transform-origin="260 73"/>
+
+                <line x1="232" y1="62" x2="288" y2="62" class="tube"/>
+                <path d="M 246 62 L 246 148 Q 246 172 270 172 L 306 172 Q 330 172 330 148 L 330 62" class="bottle-outline"/>
+                <clipPath id="bkClip"><path d="M247 63 L247 148 Q247 171 270 171 L306 171 Q329 171 329 148 L329 63 Z"/></clipPath>
+                <rect id="liquid" x="240" y="171" width="96" height="0" class="liquid-fill" clip-path="url(#bkClip)"/>
+                <path id="meniscus" d="M247 171 Q288 171 329 171" class="meniscus" fill="none" clip-path="url(#bkClip)" opacity="0"/>
+                <circle id="ripple1" cx="288" cy="171" r="3" class="ripple" fill="none" opacity="0"/>
+                <line x1="222" y1="178" x2="354" y2="178" class="stand"/>
+                <line x1="248" y1="178" x2="248" y2="196" class="stand"/>
+                <line x1="322" y1="178" x2="322" y2="196" class="stand"/>
+                <line x1="228" y1="196" x2="348" y2="196" class="stand"/>
+              </svg>
+            </div>
+
+            <div class="readout-row">
+              <div class="readout">
+                <div class="readout-label">Volume
+                  <button class="readout-reset-btn" id="volResetBtn" title="Reset volume"><svg class="icon"><use href="#icon-repeat"></use></svg></button>
+                </div>
+                <div class="readout-value" id="volReadout">0.00 <span>mL</span></div>
+              </div>
+              <div class="readout">
+                <div class="readout-label">Speed</div>
+                <div class="readout-value" id="rpmReadout">0.00 <span>rpm</span></div>
+              </div>
+              <div class="readout">
+                <div class="readout-label">Flow rate</div>
+                <div class="readout-value" id="flowReadout">0.00 <span>mL/min</span></div>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <label>RPM</label>
+              <input type="range" min="0" max="400" value="100" step="1" id="rpmSlider"/>
+              <span id="rpmVal">100</span>
+            </div>
+
+            <div class="btn-row">
+              <button class="btn btn-primary" id="startBtn"><svg class="icon"><use href="#icon-play"></use></svg> Start</button>
+              <button class="btn btn-danger" id="stopBtn"><svg class="icon"><use href="#icon-stop"></use></svg> Stop</button>
+              <button class="btn btn-ghost" id="dirBtn"><svg class="icon"><use href="#icon-repeat"></use></svg> Reverse</button>
+            </div>
+
+            <div class="warn-box" id="warnBox" style="display:none;">
+              <svg class="icon"><use href="#icon-alert-triangle"></use></svg> Bottle nearing full
+            </div>
+          </div>
+        </section>
+
+        <!-- DISPENSING TAB -->
+        <section class="tab-panel hidden" id="tab-dispensing">
+          <div class="card">
+            <div class="card-header">
+              <span>Volume Dispensing</span>
+              <div class="toggle-row">
+                <span>Dispensing:</span>
+                <button class="toggle-btn off" id="dispToggleBtn">OFF</button>
+              </div>
+            </div>
+
+            <div class="field-grid">
+              <div class="field"><label>Disp. Vol.</label><div class="field-input"><input type="number" id="dispVol" value="10" step="0.1" min="0"><span>mL</span></div></div>
+              <div class="field"><label>Disp. Time</label><div class="field-input"><input type="number" id="dispTime" value="70" step="1" min="0"><span>s</span></div></div>
+              <div class="field"><label>Pause Time</label><div class="field-input"><input type="number" id="dispPause" value="1" step="0.5" min="0"><span>s</span></div></div>
+              <div class="field"><label>Repeat</label><div class="field-input"><input type="number" id="dispRepeat" value="1" step="1" min="1"><span></span></div></div>
+            </div>
+            <p class="hint-text">Suck-back angle is set globally in Settings → Suck-Back, not per dispense.</p>
+
+            <div class="calc-box">
+              <div class="calc-label">REQUIRED RPM — calculated from Vol ÷ Time</div>
+              <div class="calc-rpm" id="dispRpmDisplay">---</div>
+              <div class="calc-msg" id="dispCalcMsg">Enter volume and time above</div>
+            </div>
+
+            <div class="progress-track"><div class="progress-fill" id="dispProgBar"></div></div>
+
+            <div class="info-row"><span>Status</span><span id="dispStatus">Ready</span></div>
+            <div class="info-row"><span>Cycle</span><span id="dispCycleCounter">0 / 0</span></div>
+
+            <div class="btn-row">
+              <button class="btn btn-primary" id="dispStartBtn"><svg class="icon"><use href="#icon-play"></use></svg> Start</button>
+              <button class="btn btn-danger" id="dispStopBtn"><svg class="icon"><use href="#icon-stop"></use></svg> Stop</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- CALIBRATION TAB -->
+        <section class="tab-panel hidden" id="tab-calibration">
+          <div class="card">
+            <div class="card-header"><span>Calibration</span></div>
+
+            <div class="hint-box">
+              <b>How to calibrate:</b><br>
+              1. Set target volume and click Start Calibration Run<br>
+              2. Measure the actual liquid in a measuring cup<br>
+              3. Enter the ACTUAL measured volume below<br>
+              4. Click Apply — factor is calculated automatically
+            </div>
+
+            <div class="field"><label>Target Vol.</label><div class="field-input"><input type="number" id="calVol" value="10" step="0.1" min="0"><span>mL</span></div></div>
+
+            <div class="btn-row">
+              <button class="btn btn-primary" id="calRunBtn">Start Calibration Run</button>
+              <button class="btn btn-ghost" id="calResetBtn">Reset</button>
+            </div>
+
+            <div class="info-row"><span>Status</span><span id="calStatus">Run calibration to start</span></div>
+
+            <div class="field" style="margin-top:0.75rem;"><label>Actual measured</label><div class="field-input"><input type="number" id="calActual" value="10" step="0.01" min="0"><span>mL</span></div></div>
+
+            <div class="fine-adjust-row">
+              <span>Fine adjust:</span>
+              <button class="adj-btn adj-neg" data-delta="-1.0">-1.0</button>
+              <button class="adj-btn adj-neg" data-delta="-0.1">-0.1</button>
+              <button class="adj-btn adj-pos" data-delta="0.1">+0.1</button>
+              <button class="adj-btn adj-pos" data-delta="1.0">+1.0</button>
+            </div>
+
+            <button class="btn btn-primary" id="calApplyBtn" style="width:100%;margin-top:0.75rem;">Apply Calibration</button>
+
+            <div class="info-row"><span>Current Factor</span><span id="calFactor">1.0000</span></div>
+            <p class="hint-text">1.0 = no correction</p>
+          </div>
+        </section>
+
+        <!-- TIMING TAB -->
+        <section class="tab-panel hidden" id="tab-timing">
+          <div class="card">
+            <div class="card-header">
+              <span>Auto Timer</span>
+              <div class="toggle-row">
+                <span>Timing:</span>
+                <button class="toggle-btn off" id="timingToggleBtn">OFF</button>
+              </div>
+            </div>
+
+            <p class="hint-text">Set a time for the pump to start and/or stop automatically.</p>
+
+            <div class="timing-section">
+              <div class="timing-header">
+                <span>Start Time</span>
+                <button class="toggle-btn off small" id="timingStartEnBtn">OFF</button>
+              </div>
+              <div class="timing-row">
+                <input type="number" id="timingStartH" min="0" max="23" value="0" class="time-input">:
+                <input type="number" id="timingStartM" min="0" max="59" value="0" class="time-input">:
+                <input type="number" id="timingStartS" min="0" max="59" value="0" class="time-input">
+                <label><input type="radio" name="startFreq" value="once" checked> Once</label>
+                <label><input type="radio" name="startFreq" value="daily"> Daily</label>
+              </div>
+            </div>
+
+            <div class="timing-section">
+              <div class="timing-header">
+                <span>Stop Time</span>
+                <button class="toggle-btn off small" id="timingStopEnBtn">OFF</button>
+              </div>
+              <div class="timing-row">
+                <input type="number" id="timingStopH" min="0" max="23" value="0" class="time-input">:
+                <input type="number" id="timingStopM" min="0" max="59" value="0" class="time-input">:
+                <input type="number" id="timingStopS" min="0" max="59" value="0" class="time-input">
+                <label><input type="radio" name="stopFreq" value="once" checked> Once</label>
+                <label><input type="radio" name="stopFreq" value="daily"> Daily</label>
+              </div>
+            </div>
+
+            <div class="info-row"><span>Current time</span><span id="timingNow">--:--:--</span></div>
+            <div class="info-row"><span>Status</span><span id="timingStatus">Timer not active</span></div>
+
+            <div class="btn-row">
+              <button class="btn btn-primary" id="timingActivateBtn">Activate Timer</button>
+              <button class="btn btn-danger" id="timingCancelBtn">Cancel Timer</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- COMMON MODE TAB -->
+        <section class="tab-panel hidden" id="tab-recipes">
+          <div class="card">
+            <div class="card-header"><span>Common Mode — Saved Programs</span></div>
+
+            <div class="field-grid">
+              <div class="field"><label>Tube</label>
+                <select id="recTube">
+                  <option value="13#">13#</option>
+                  <option value="14#">14#</option>
+                  <option value="19#">19#</option>
+                  <option value="16#" selected>16#</option>
+                  <option value="25#">25#</option>
+                </select>
+              </div>
+              <div class="field"><label>Vol.</label><div class="field-input"><input type="number" id="recVol" value="10" step="0.1"><span>mL</span></div></div>
+              <div class="field"><label>Time</label><div class="field-input"><input type="number" id="recTime" value="70" step="1"><span>s</span></div></div>
+              <div class="field"><label>Pause</label><div class="field-input"><input type="number" id="recPause" value="1" step="0.5"><span>s</span></div></div>
+              <div class="field"><label>Repeat</label><div class="field-input"><input type="number" id="recRepeat" value="1" step="1"><span></span></div></div>
+              <div class="field"><label>Speed</label><div class="field-input"><input type="number" id="recSpeed" value="60" step="1"><span>rpm</span></div></div>
+              <div class="field"><label>Suck-Back</label><div class="field-input"><input type="number" id="recSuckback" value="0" step="1"><span>deg</span></div></div>
+            </div>
+
+            <div class="btn-row">
+              <button class="btn btn-primary" id="recAddBtn">Add</button>
+              <button class="btn btn-ghost" id="recClearBtn">Clear All</button>
+            </div>
+
+            <table class="recipe-table" id="recipeTable">
+              <thead><tr><th>Tube</th><th>Vol.</th><th>Time</th><th>Pause</th><th>Rep.</th><th>Speed</th><th>Suck-B</th><th></th></tr></thead>
+              <tbody id="recipeTbody"></tbody>
+            </table>
+            <p class="hint-text">Click a row to apply it to Dispensing.</p>
+          </div>
+        </section>
+      </div>
+
+      <div class="right-col">
+        <div class="card nav-panel">
+          <div class="info-row light"><span>Mode</span><span>Manual</span></div>
+          <div class="info-row light"><span>Pump head</span><span>OEM-KTB010</span></div>
+          <div class="info-row light"><span>Tubing size</span><span id="tubeText">16#</span></div>
+          <div class="info-row light"><span>Direction</span><span id="dirText">CW · dispense</span></div>
+
+          <div class="icon-grid">
+            <button class="nav-item active" data-tab="dashboard"><svg class="icon"><use href="#icon-gauge"></use></svg><span>Dashboard</span></button>
+            <button class="nav-item" data-tab="dispensing"><svg class="icon"><use href="#icon-flask"></use></svg><span>Dispensing</span></button>
+            <button class="nav-item" data-tab="calibration"><svg class="icon"><use href="#icon-scale"></use></svg><span>Calibration</span></button>
+            <button class="nav-item" data-tab="timing"><svg class="icon"><use href="#icon-clock"></use></svg><span>Timing</span></button>
+            <button class="nav-item" data-tab="recipes"><svg class="icon"><use href="#icon-list"></use></svg><span>Common mode</span></button>
+            <button class="nav-item" data-tab="settings"><svg class="icon"><use href="#icon-settings"></use></svg><span>Settings</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SETTINGS: full-screen takeover (no sidebar), matches the real controller's
+         "System Settings" menu. Only reachable via the Settings nav item; only way
+         back out is the Esc tile. -->
+    <div class="settings-screen hidden" id="settingsScreen">
+      <div class="card nav-panel settings-panel">
+        <div class="settings-grid" id="settingsGrid">
+          <button class="settings-tile" data-setting="configuration"><svg class="icon"><use href="#icon-config"></use></svg><span>Configuration</span></button>
+          <button class="settings-tile" data-setting="suckback"><svg class="icon"><use href="#icon-repeat"></use></svg><span>Suck-Back</span></button>
+          <button class="settings-tile" data-setting="communication"><svg class="icon"><use href="#icon-monitor"></use></svg><span>Communication</span></button>
+          <button class="settings-tile" data-setting="external-control"><svg class="icon"><use href="#icon-plug"></use></svg><span>External control</span></button>
+          <button class="settings-tile" data-setting="external-speed"><svg class="icon"><use href="#icon-gauge"></use></svg><span>External Speed</span></button>
+          <button class="settings-tile" data-setting="common-mode"><svg class="icon"><use href="#icon-list"></use></svg><span>Common Mode</span></button>
+          <button class="settings-tile settings-esc" id="settingsEsc"><svg class="icon"><use href="#icon-door"></use></svg><span>Esc</span></button>
+        </div>
+
+        <div class="settings-sub hidden" id="settingsSub">
+          <button class="settings-back" id="settingsBack"><svg class="icon"><use href="#icon-back"></use></svg> Back</button>
+          <div id="settingsSubContent"></div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script src="js/app.js"></script>
+</body>
+</html>

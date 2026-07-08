@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Pump HMI Dashboard Mockup</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/2.44.0/iconfont/tabler-icons.min.css">
+<style>
+  :root {
+    --surface-1: #f1efe8; --surface-2: #ffffff;
+    --border: #e3e1d9; --border-strong: #b4b2a9;
+    --text-primary: #2c2c2a; --text-secondary: #5f5e5a;
+    --bg-accent: #e6f1fb; --text-accent: #0c447c;
+    --fill-accent: #378ade; --fill-success: #639922; --fill-warning: #ba7517;
+    --bg-warning: #faeeda; --text-warning: #854f0b;
+    --font-mono: 'Courier New', monospace; --radius: 8px;
+  }
+  body { background:#faf9f5; font-family: -apple-system, Segoe UI, sans-serif; padding: 2rem; }
+  button { border:0.5px solid var(--border-strong); background:var(--surface-2); border-radius:var(--radius); cursor:pointer; padding: 8px; }
+  button:hover { background: var(--surface-1); }
+  input[type=range] { accent-color: var(--fill-accent); }
+</style>
+</head>
+<body>
+
+<div style="max-width:680px;margin:0 auto;">
+  <div style="background:var(--surface-1);border-radius:14px;padding:1rem;border:0.5px solid var(--border);">
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;">
+      <span style="font-size:12px;color:var(--text-secondary);">Pump 1 &middot; OEM-KTB010</span>
+      <span id="dateTime" style="font-size:12px;color:var(--text-secondary);"></span>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1.15fr 1fr;gap:12px;">
+
+      <div>
+        <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:8px;">
+          <span id="volBig" style="font-family:var(--font-mono);font-size:40px;font-weight:500;">0.00</span>
+          <span style="font-size:14px;color:var(--text-secondary);">mL</span>
+        </div>
+
+        <svg width="100%" height="130" viewBox="0 0 260 140">
+          <rect x="20" y="45" width="80" height="55" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="2"/>
+          <circle cx="30" cy="45" r="6" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="2"/>
+          <g id="rotor" style="transform-origin:60px 75px;">
+            <circle cx="60" cy="75" r="20" fill="var(--surface-1)" stroke="var(--border-strong)" stroke-width="1.5"/>
+            <circle class="roller" cx="60" cy="58" r="6" fill="var(--fill-success)"/>
+            <circle class="roller" cx="74.7" cy="83.5" r="6" fill="var(--fill-success)"/>
+            <circle class="roller" cx="45.3" cy="83.5" r="6" fill="var(--fill-success)"/>
+            <circle cx="60" cy="75" r="3.5" fill="var(--border-strong)"/>
+          </g>
+          <path id="dirArrow" d="M 60 53 A 22 22 0 0 1 82 75" fill="none" stroke="var(--text-accent)" stroke-width="2" marker-end="url(#arrowHead)"/>
+          <defs><marker id="arrowHead" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 Z" fill="var(--text-accent)"/></marker></defs>
+
+          <path d="M 5 75 L 20 75" stroke="var(--border-strong)" stroke-width="3" fill="none"/>
+          <path d="M 100 75 L 150 75 L 150 40" stroke="var(--border-strong)" stroke-width="3" fill="none"/>
+          <g id="flowDots"><circle class="fd" cx="150" cy="75" r="2" fill="var(--text-accent)"/><circle class="fd" cx="150" cy="60" r="2" fill="var(--text-accent)"/></g>
+
+          <path id="drop" d="M 150 40 C 147 40 145 44 145 47 C 145 50 147 53 150 53 C 153 53 155 50 155 47 C 155 44 153 40 150 40 Z" fill="var(--fill-accent)" transform-origin="150 47"/>
+
+          <line x1="130" y1="40" x2="170" y2="40" stroke="var(--border-strong)" stroke-width="2.5"/>
+          <path d="M 138 40 L 138 85 Q 138 95 148 95 L 162 95 Q 172 95 172 85 L 172 40" fill="none" stroke="var(--border-strong)" stroke-width="2"/>
+          <clipPath id="bkClip"><path d="M139 41 L139 85 Q139 94 148 94 L162 94 Q171 94 171 85 L171 41 Z"/></clipPath>
+          <rect id="liquid" x="135" y="94" width="40" height="0" fill="var(--fill-accent)" clip-path="url(#bkClip)"/>
+          <path id="meniscus" d="M139 94 Q155 94 171 94" stroke="var(--text-accent)" stroke-width="1.3" fill="none" clip-path="url(#bkClip)" opacity="0"/>
+          <circle id="ripple1" cx="155" cy="94" r="2" fill="none" stroke="var(--text-accent)" stroke-width="1.3" opacity="0"/>
+          <line x1="128" y1="98" x2="182" y2="98" stroke="var(--border-strong)" stroke-width="2.5"/>
+          <line x1="140" y1="98" x2="140" y2="106" stroke="var(--border-strong)" stroke-width="2.5"/>
+          <line x1="170" y1="98" x2="170" y2="106" stroke="var(--border-strong)" stroke-width="2.5"/>
+          <line x1="132" y1="106" x2="178" y2="106" stroke="var(--border-strong)" stroke-width="2.5"/>
+        </svg>
+
+        <div id="statusPanel" style="background:var(--bg-accent);border-radius:10px;padding:10px 12px;margin-top:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span id="rpmText" style="font-family:var(--font-mono);font-size:15px;font-weight:500;color:var(--text-accent);">0.00rpm</span>
+            <span id="ledDot" style="width:8px;height:8px;border-radius:50%;background:var(--fill-warning);"></span>
+          </div>
+          <div style="font-size:12.5px;color:var(--text-accent);display:flex;justify-content:space-between;"><span>Flow rate:</span><span id="flowSet">0.00 mL/min</span></div>
+          <div style="font-size:12.5px;color:var(--text-accent);display:flex;justify-content:space-between;"><span>Direction:</span><span id="dirSet">CW &middot; dispense</span></div>
+          <div style="font-size:12.5px;color:var(--text-accent);display:flex;justify-content:space-between;"><span>Repeat:</span><span>0000/0001</span></div>
+        </div>
+        <div id="warnBox" style="display:none;margin-top:6px;background:var(--bg-warning);color:var(--text-warning);font-size:11.5px;padding:6px 10px;border-radius:8px;">Bottle nearing full</div>
+      </div>
+
+      <div>
+        <div style="background:var(--bg-accent);border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:12.5px;color:var(--text-accent);">
+          <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Mode:</span><span>Volume disp.</span></div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Pump Head:</span><span>OEM-KTB010</span></div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Tubing Size:</span><span>16#</span></div>
+          <div style="display:flex;justify-content:space-between;"><span>Target:</span><span>10.00 mL</span></div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div style="text-align:center;padding:8px 4px;background:var(--surface-2);border-radius:8px;border:0.5px solid var(--border);"><i class="ti ti-settings" style="font-size:20px;"></i><div style="font-size:11px;color:var(--text-secondary);margin-top:4px;">Setting</div></div>
+          <div style="text-align:center;padding:8px 4px;background:var(--surface-2);border-radius:8px;border:0.5px solid var(--border);"><i class="ti ti-scale" style="font-size:20px;"></i><div style="font-size:11px;color:var(--text-secondary);margin-top:4px;">Calibration</div></div>
+          <div style="text-align:center;padding:8px 4px;background:var(--surface-2);border-radius:8px;border:0.5px solid var(--border);"><i class="ti ti-calendar" style="font-size:20px;"></i><div style="font-size:11px;color:var(--text-secondary);margin-top:4px;">Date&amp;Time</div></div>
+          <div style="text-align:center;padding:8px 4px;background:var(--surface-2);border-radius:8px;border:0.5px solid var(--border);"><i class="ti ti-droplet" style="font-size:20px;"></i><div style="font-size:11px;color:var(--text-secondary);margin-top:4px;">Volume</div></div>
+          <div style="text-align:center;padding:8px 4px;background:var(--surface-2);border-radius:8px;border:0.5px solid var(--border);"><i class="ti ti-clock-play" style="font-size:20px;"></i><div style="font-size:11px;color:var(--text-secondary);margin-top:4px;">Dispensing</div></div>
+          <div style="text-align:center;padding:8px 4px;background:var(--surface-2);border-radius:8px;border:0.5px solid var(--border);"><i class="ti ti-hourglass" style="font-size:20px;"></i><div style="font-size:11px;color:var(--text-secondary);margin-top:4px;">Timing</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;align-items:center;margin-top:12px;">
+      <label style="font-size:13px;color:var(--text-secondary);min-width:32px;">RPM</label>
+      <input type="range" min="0" max="400" value="150" step="1" id="rpmSlider" style="flex:1;"/>
+      <span style="font-size:13px;font-weight:500;min-width:34px;text-align:right;" id="rpmVal">150</span>
+    </div>
+
+    <div style="display:flex;justify-content:center;gap:10px;margin-top:10px;">
+      <button id="stopBtn" style="width:42px;height:42px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;"><i class="ti ti-player-stop-filled" style="font-size:16px;"></i></button>
+      <button id="dirBtn" style="width:42px;height:42px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;"><i class="ti ti-repeat" style="font-size:16px;"></i></button>
+      <button id="startBtn" style="width:42px;height:42px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;"><i class="ti ti-player-play-filled" style="font-size:16px;"></i></button>
+    </div>
+  </div>
+</div>
+
+<script>
+const rotor = document.getElementById('rotor');
+const dirArrow = document.getElementById('dirArrow');
+const liquid = document.getElementById('liquid');
+const meniscus = document.getElementById('meniscus');
+const ripple1 = document.getElementById('ripple1');
+const drop = document.getElementById('drop');
+const volBig = document.getElementById('volBig');
+const rpmText = document.getElementById('rpmText');
+const flowSet = document.getElementById('flowSet');
+const dirSet = document.getElementById('dirSet');
+const rpmSlider = document.getElementById('rpmSlider');
+const rpmVal = document.getElementById('rpmVal');
+const ledDot = document.getElementById('ledDot');
+const flowDots = document.querySelectorAll('.fd');
+const dateTime = document.getElementById('dateTime');
+const warnBox = document.getElementById('warnBox');
+const dirBtn = document.getElementById('dirBtn');
+
+function updateClock(){
+  const now = new Date();
+  const p = n => String(n).padStart(2,'0');
+  dateTime.textContent = now.getFullYear()+'-'+p(now.getMonth()+1)+'-'+p(now.getDate())+' '+p(now.getHours())+':'+p(now.getMinutes())+':'+p(now.getSeconds());
+}
+updateClock(); setInterval(updateClock, 1000);
+
+let running=false, forward=true, angle=0, vol=0, maxVol=10, animId=null, t2=0;
+let dropPhase=0, dropCycleLen=60, rippleActive=false, rippleT=0;
+
+rpmSlider.addEventListener('input', () => { rpmVal.textContent = rpmSlider.value; });
+
+dirBtn.addEventListener('click', ()=>{
+  forward = !forward;
+  dirSet.textContent = forward ? 'CW \u00b7 dispense' : 'CCW \u00b7 suck-back';
+  dirArrow.setAttribute('d', forward ? 'M 60 53 A 22 22 0 0 1 82 75' : 'M 82 75 A 22 22 0 0 1 60 53');
+});
+
+function setDropTransform(scale, ty){
+  drop.setAttribute('transform', 'translate(0,'+ty+') scale('+scale+')');
+}
+
+function tick(){
+  if(!running) return;
+  const rpm = parseFloat(rpmSlider.value);
+  const dir = forward ? 1 : -1;
+  angle = (angle + dir*rpm*0.045) % 360;
+  rotor.style.transform = 'rotate('+angle+'deg)';
+  rpmText.textContent = rpm.toFixed(2)+'rpm';
+  flowSet.textContent = (rpm/400*190.8).toFixed(2)+' mL/min';
+  t2 += 1;
+  const speedFactor = Math.max(0.3, rpm/150);
+  dropCycleLen = Math.max(10, 45/speedFactor);
+
+  if(forward){
+    flowDots.forEach((d,i)=>{ d.setAttribute('cy', 40 + ((t2*speedFactor+i*12)%35)); d.style.opacity=1; });
+    dropPhase += 1;
+    const p = dropPhase % dropCycleLen;
+    const frac = p/dropCycleLen;
+    if(frac < 0.65){ setDropTransform(0.3+frac*1.1, 0); drop.style.opacity=1; }
+    else if(frac < 0.9){ const ff=(frac-0.65)/0.25; setDropTransform(1.4, ff*ff*47); drop.style.opacity=1; }
+    else { drop.style.opacity=0; if(p===Math.floor(dropCycleLen*0.9)){ rippleActive=true; rippleT=0; } }
+    vol = Math.min(maxVol, vol + rpm*0.00009);
+  } else {
+    flowDots.forEach((d,i)=>{ d.setAttribute('cy', 60 - ((t2*speedFactor+i*12)%35)); d.style.opacity=1; });
+    drop.style.opacity=0;
+    vol = Math.max(0, vol - rpm*0.00009);
+  }
+
+  volBig.textContent = vol.toFixed(2);
+  const pct = vol/maxVol;
+  liquid.setAttribute('y', 94-pct*53);
+  liquid.setAttribute('height', pct*53);
+  meniscus.setAttribute('opacity', vol>0?1:0);
+  meniscus.setAttribute('d', 'M139 '+(94-pct*53)+' Q155 '+(94-pct*53)+' 171 '+(94-pct*53));
+  warnBox.style.display = pct>0.85 ? 'block':'none';
+
+  if(rippleActive){
+    rippleT += 1;
+    ripple1.setAttribute('r', 2+rippleT*0.9);
+    ripple1.setAttribute('cy', 94-pct*53);
+    ripple1.setAttribute('opacity', Math.max(0,1-rippleT/10));
+    if(rippleT>10) rippleActive=false;
+  }
+
+  if(forward && vol>=maxVol){ running=false; ledDot.style.background='var(--fill-success)'; rpmText.textContent='0.00rpm'; flowSet.textContent='0.00 mL/min'; return; }
+  if(!forward && vol<=0){ running=false; ledDot.style.background='var(--fill-success)'; rpmText.textContent='0.00rpm'; flowSet.textContent='0.00 mL/min'; return; }
+  animId = requestAnimationFrame(tick);
+}
+
+document.getElementById('startBtn').addEventListener('click', ()=>{
+  if(running) return;
+  running=true;
+  if(forward){ vol=0; liquid.setAttribute('y',94); liquid.setAttribute('height',0); }
+  ledDot.style.background='var(--fill-success)';
+  animId = requestAnimationFrame(tick);
+});
+document.getElementById('stopBtn').addEventListener('click', ()=>{
+  running=false; cancelAnimationFrame(animId);
+  ledDot.style.background='var(--fill-warning)'; rpmText.textContent='0.00rpm'; flowSet.textContent='0.00 mL/min';
+  drop.style.opacity=0; flowDots.forEach(d=>d.style.opacity=0);
+});
+</script>
+
+</body>
+</html>
