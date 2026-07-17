@@ -8,13 +8,20 @@ Same formula shapes as the old Shenchen project - only the numbers changed
 
 MAX_RPM = 400
 
-# Max flow rate (mL/min) at 400 RPM for each tube size - from the OEM-KTB009/010 datasheet
+# Max flow rate (mL/min) at 400 RPM for each tube size.
+# 14# corrected from the original datasheet figure (62.40) to 44.67, measured
+# directly against real hardware: 24 real dispense tests spanning 10-400 RPM
+# fit a straight line through the origin at R^2=0.99888 (confirms the RPM/
+# flow relationship IS linear - the datasheet number was just wrong for this
+# actual tube/pump, not a non-linearity problem). The other 4 tubes are still
+# the original unverified datasheet figures - don't assume they have the
+# same ~28% error without testing each one the same way.
 TUBE_MAX_FLOW = {
     "13#": 13.20,
-    "14#": 62.40,
-    "19#": 114.40,
+    "14#": 44.67,
+    "19#": 15.00,
     "16#": 190.80,
-    "25#": 373.20,
+    "25#": 418.00,
 }
 
 

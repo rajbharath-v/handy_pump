@@ -234,6 +234,11 @@ async function saveTube() {
   if (result.ok) {
     currentTube = result.tube;
     tubeText.textContent = currentTube;
+    // Dispensing's Required RPM/Flow preview only recalculates on input
+    // events - without this it kept showing numbers from the OLD tube
+    // until you retyped Vol/Time, even though currentTube (and any actual
+    // dispense) was already correctly using the new one.
+    updateDispCalc();
   }
 }
 
@@ -644,6 +649,20 @@ const timingStopEnBtn = document.getElementById("timingStopEnBtn");
 const timingStatusEl = document.getElementById("timingStatus");
 const timingNow = document.getElementById("timingNow");
 
+// The HTML min/max attributes on these only affect the little spinner
+// arrows - typing directly (e.g. "277" for hours) bypasses them entirely,
+// so nothing was actually stopping an out-of-range value from being sent.
+// Clamping on "input" catches it the moment it's typed, not just on submit.
+["timingStartH", "timingStartM", "timingStartS", "timingStopH", "timingStopM", "timingStopS"].forEach(id => {
+  const el = document.getElementById(id);
+  const min = Number(el.min), max = Number(el.max);
+  el.addEventListener("input", () => {
+    if (el.value === "") return;
+    const v = Math.min(max, Math.max(min, parseInt(el.value, 10) || 0));
+    if (String(v) !== el.value) el.value = v;
+  });
+});
+
 let timingOn = false;
 let timingStartEn = false;
 let timingStopEn = false;
@@ -731,7 +750,7 @@ function renderRecipes(recipes) {
   });
 }
 
-function applyRecipe(r) {
+async function applyRecipe(r) {
   dispVol.value = r.vol;
   dispTime.value = r.time;
   dispPause.value = r.pause;
@@ -739,6 +758,18 @@ function applyRecipe(r) {
   // Suck-back is a global setting (Settings -> Suck-Back), not a per-dispense
   // field, so applying a recipe updates it there rather than on this page.
   postJSON("/api/settings/suckback", { angle: r.suckback || 0 });
+  // The recipe's saved tube must actually be applied (not just displayed) -
+  // otherwise Required RPM gets calculated against whatever tube happens to
+  // currently be selected, and the real dispense would run with the wrong
+  // tube's flow characteristics entirely, silently ignoring what the recipe
+  // was actually saved for.
+  if (r.tube) {
+    const result = await postJSON("/api/settings/tube", { tube: r.tube });
+    if (result.ok) {
+      currentTube = result.tube;
+      tubeText.textContent = currentTube;
+    }
+  }
   updateDispCalc();
   showMainTab("dispensing");
 }

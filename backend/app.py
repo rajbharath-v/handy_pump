@@ -20,7 +20,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import serial.tools.list_ports
 from pymodbus.client import ModbusSerialClient
 
@@ -73,13 +73,13 @@ def build_pump():
     if client is not None:
         client.close()
     if settings.get("simulate", True):
-        return SimPump(slave_id=settings["slave1"])
+        return SimPump(slave_id=settings.get("slave1", 1))
     # Per the manufacturer's protocol doc, baud rate is one of only 4 fixed
     # options (1200/2400/4800/9600), set on the driver board via DIP switches
     # we don't have the legend for - so it's a setting.json value the
     # Communication panel can cycle through rather than a hardcoded guess.
     client = ModbusSerialClient(
-        port=settings["port"], baudrate=settings.get("baudrate", 9600),
+        port=settings.get("port", ""), baudrate=settings.get("baudrate", 9600),
         parity=settings.get("parity", "E"),
         # A real reply at 9600 baud takes well under 100ms - 1s only matters
         # when there's NO reply at all, and 3 retries at that length is what
@@ -90,7 +90,7 @@ def build_pump():
         stopbits=1, bytesize=8, timeout=0.25,
     )
     client.connect()
-    new_pump = Pump(client, settings["slave1"])
+    new_pump = Pump(client, settings.get("slave1", 1))
     # Dashboard's manual RPM slider needs "Transferring" mode - the pump can
     # come up in "Dispensing" mode (e.g. left over from a previous session
     # or its factory default), which silently rejects direct speed writes.
@@ -142,10 +142,13 @@ timing_state = {
     "status": "Timer not active",
 }
 timing_stop_event = threading.Event()
+timing_watch_thread = None  # the currently-active watch() thread, if any
 
 
 def _cancel_timing():
     timing_stop_event.set()
+    if timing_watch_thread is not None:
+        timing_watch_thread.join(timeout=1.0)
     timing_state["active"] = False
     timing_state["status"] = "Timer cancelled."
 
@@ -200,15 +203,20 @@ class SuckbackRequest(BaseModel):
 
 
 class TimingRequest(BaseModel):
+    # Bounded so a value like 277 (a real bug seen in testing - the HTML
+    # min/max attributes only affect the spinner arrows, not direct typing,
+    # so nothing was actually stopping an out-of-range hour from being sent)
+    # gets rejected outright by FastAPI instead of silently accepted as a
+    # target time that can never actually occur.
     start_enabled: bool
-    start_h: int = 0
-    start_m: int = 0
-    start_s: int = 0
+    start_h: int = Field(0, ge=0, le=23)
+    start_m: int = Field(0, ge=0, le=59)
+    start_s: int = Field(0, ge=0, le=59)
     start_freq: str = "once"  # "once" or "daily"
     stop_enabled: bool
-    stop_h: int = 0
-    stop_m: int = 0
-    stop_s: int = 0
+    stop_h: int = Field(0, ge=0, le=23)
+    stop_m: int = Field(0, ge=0, le=59)
+    stop_s: int = Field(0, ge=0, le=59)
     stop_freq: str = "once"
     rpm: float = 60
     forward: bool = True
@@ -261,7 +269,7 @@ def stop_pump():
 
 
 @app.post("/api/pump/speed")
-def set_speed(req: SpeedRequest):
+def set_speed(req: SpeedReq uest):
     if motor_lock["owner"] is not None:
         return {"ok": False, "error": lock_error(motor_lock["owner"])}
     rpm = max(0.0, min(MAX_RPM, req.rpm))  # clamp to safe range
@@ -543,6 +551,28 @@ def timing_activate(req: TimingRequest):
         return {"ok": False, "error": "Turn on the Timing toggle first."}
     if not req.start_enabled and not req.stop_enabled:
         return {"ok": False, "error": "Enable at least one of Start/Stop."}
+    # When both are set, Stop must be chronologically after Start - without
+    # this, a Stop time earlier in the day than Start would fire immediately
+    # (or never meaningfully constrain the run), matching the old project's
+    # same check.
+    if req.start_enabled and req.stop_enabled:
+        start_s = req.start_h * 3600 + req.start_m * 60 + req.start_s
+        stop_s = req.stop_h * 3600 + req.stop_m * 60 + req.stop_s
+        if stop_s <= start_s:
+            return {"ok": False, "error": "Stop time must be after Start time."}
+
+    global timing_watch_thread
+    # Stop and fully wait out any PREVIOUS watch() thread before starting a
+    # new one - without this, clicking Activate more than once left every
+    # earlier thread running forever in the background (they all share
+    # timing_stop_event, and clear() doesn't kill anything, it just resets a
+    # flag). N clicks meant N independent watchers all firing set_speed/
+    # set_direction/start/stop at their own scheduled moment, landing at
+    # slightly different real times due to thread scheduling jitter - which
+    # looked exactly like the motor randomly blipping stop/start N times.
+    timing_stop_event.set()
+    if timing_watch_thread is not None:
+        timing_watch_thread.join(timeout=1.0)
 
     timing_stop_event.clear()
     timing_state["active"] = True
@@ -556,6 +586,20 @@ def timing_activate(req: TimingRequest):
         tgt_s = h * 3600 + m * 60 + s
         return abs(now_s - tgt_s) <= 1
 
+    def finish():
+        # A "once" schedule that's fired is done - release the lock (and
+        # turn the toggle off) so Dashboard/Dispensing/Calibration aren't
+        # stuck locked out waiting for a schedule that will never run again.
+        # Without this, only manually toggling Timing off again could ever
+        # free the lock, even though "Timer completed" implies nothing is
+        # controlling the motor anymore.
+        timing_stop_event.set()
+        timing_state["active"] = False
+        timing_state["toggle"] = False
+        timing_state["status"] = "Timer completed."
+        if motor_lock["owner"] == "timing":
+            motor_lock["owner"] = None
+
     def watch():
         while not timing_stop_event.is_set():
             now = datetime.now()
@@ -568,9 +612,7 @@ def timing_activate(req: TimingRequest):
                     pump.set_direction(req.forward)
                     pump.start()
                     if req.start_freq == "once" and not req.stop_enabled:
-                        timing_stop_event.set()
-                        timing_state["active"] = False
-                        timing_state["status"] = "Timer completed."
+                        finish()
                         break
 
             if req.stop_enabled and in_window(req.stop_h, req.stop_m, req.stop_s):
@@ -578,14 +620,13 @@ def timing_activate(req: TimingRequest):
                     stop_fired[0] = now_min
                     pump.stop()
                     if req.stop_freq == "once":
-                        timing_stop_event.set()
-                        timing_state["active"] = False
-                        timing_state["status"] = "Timer completed."
+                        finish()
                         break
 
             time.sleep(0.25)
 
-    threading.Thread(target=watch, daemon=True).start()
+    timing_watch_thread = threading.Thread(target=watch, daemon=True)
+    timing_watch_thread.start()
     return {"ok": True}
 
 

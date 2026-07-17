@@ -1,11 +1,11 @@
 {
   "simulate": false,
-  "port": "COM12",
+  "port": "COM9",
   "baudrate": 9600,
   "parity": "E",
   "slave1": 1,
   "slave2": 2,
-  "tube1": "13#",
+  "tube1": "25#",
   "tube2": "16#",
   "calib1": 1.0,
   "calib2": 1.0,
