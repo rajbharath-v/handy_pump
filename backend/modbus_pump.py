@@ -87,12 +87,12 @@ class Pump:
         if elapsed < SETTLE_TIME:
             time.sleep(SETTLE_TIME - elapsed)
 
-    def _write_with_retry_locked(self, fn) -> bool:
+    def _write_with_retry_locked(self, fn, max_attempts: int = WRITE_ATTEMPTS) -> bool:
         """Retry a write a few times in place. Caller must already hold
         self._lock - this never acquires it, so it can be safely combined
         with other locked operations without deadlocking on Python's
         non-reentrant Lock."""
-        for attempt in range(WRITE_ATTEMPTS):
+        for attempt in range(max_attempts):
             self._settle_locked()
             try:
                 result = fn()
@@ -101,7 +101,7 @@ class Pump:
             self._last_txn_time = time.time()
             if result is not None and not result.isError():
                 return True
-            if attempt < WRITE_ATTEMPTS - 1:
+            if attempt < max_attempts - 1:
                 time.sleep(WRITE_RETRY_DELAY)
         return False
 
@@ -109,10 +109,10 @@ class Pump:
         with self._lock:
             return self._write_with_retry_locked(fn)
 
-    def _read_status_locked(self) -> dict:
+    def _read_status_locked(self, max_attempts: int = WRITE_ATTEMPTS) -> dict:
         """Caller must already hold self._lock."""
         reg = None
-        for attempt in range(WRITE_ATTEMPTS):
+        for attempt in range(max_attempts):
             self._settle_locked()
             try:
                 reg = self.client.read_holding_registers(
@@ -123,10 +123,15 @@ class Pump:
             self._last_txn_time = time.time()
             if reg is not None and not reg.isError():
                 break
-            if attempt < WRITE_ATTEMPTS - 1:
+            if attempt < max_attempts - 1:
                 time.sleep(WRITE_RETRY_DELAY)
 
         if reg is None or reg.isError():
+            return {"connected": False}
+        ...  # rest unchanged
+
+        from pymodbus.pdu.register_read_message import ReadHoldingRegistersResponse
+        if reg is None or reg.isError() or not isinstance(reg, ReadHoldingRegistersResponse):
             return {"connected": False}
 
         def reg_at(address):
@@ -135,8 +140,6 @@ class Pump:
         packed = struct.pack(">HH", reg_at(REG_SPEED), reg_at(REG_SPEED + 1))
         rpm = struct.unpack(">f", packed)[0]
         running = bool(reg_at(REG_START_STOP))
-        # Polarity confirmed backwards by physically watching the motor: 0
-        # actually spins the opposite way from what "forward" is meant to be.
         direction_forward = reg_at(REG_DIRECTION) == 1
 
         return {
@@ -147,32 +150,17 @@ class Pump:
         }
 
     def _set_run_state_verified(self, value: int, want_running: bool) -> bool:
-        """
-        Write REG_START_STOP once, then POLL status a few times to confirm
-        it took effect - WITHOUT re-sending the write on each poll.
-
-        Earlier this re-sent the whole write+settle-gap on every failed
-        verification, which is safer against a lost write but means every
-        retry round keeps the motor running for another ~0.3-0.5s while
-        verification catches up - fine for a long run, but on a short
-        dispense (1-2s) that overhead alone can nearly double the actual
-        run time. Since the write itself already goes through
-        _write_with_retry_locked's own retry logic, a second failed
-        verification almost always means the pump's status register just
-        hasn't caught up yet, not that the write was lost - so polling
-        (cheap, no settle-gap-triggering write) is enough to confirm it
-        without adding that extra motor-on time on every round.
-        """
         with self._lock:
             self._write_with_retry_locked(
-                lambda: self.client.write_register(REG_START_STOP, value, slave=self.slave_id)
+                lambda: self.client.write_register(REG_START_STOP, value, slave=self.slave_id),
+                max_attempts=2,
             )
-            for attempt in range(WRITE_ATTEMPTS):
-                status = self._read_status_locked()
+            for attempt in range(2):
+                status = self._read_status_locked(max_attempts=1)
                 if status.get("connected") and bool(status.get("running")) == want_running:
                     self.is_running = want_running
                     return True
-                if attempt < WRITE_ATTEMPTS - 1:
+                if attempt < 1:
                     time.sleep(WRITE_RETRY_DELAY)
         return False
 

@@ -61,7 +61,7 @@ from pymodbus.client import ModbusSerialClient
 import struct
 
 client = ModbusSerialClient(
-    port="COM12", baudrate=9600,
+    port="COM9", baudrate=9600,
     parity="E", stopbits=1,
     bytesize=8, timeout=2
 )

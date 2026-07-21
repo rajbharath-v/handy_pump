@@ -269,7 +269,7 @@ def stop_pump():
 
 
 @app.post("/api/pump/speed")
-def set_speed(req: SpeedReq uest):
+def set_speed(req: SpeedRequest):
     if motor_lock["owner"] is not None:
         return {"ok": False, "error": lock_error(motor_lock["owner"])}
     rpm = max(0.0, min(MAX_RPM, req.rpm))  # clamp to safe range
@@ -426,32 +426,36 @@ def dispensing_start(req: DispenseRequest):
                 # and needs to run longer to hit the real target volume.
                 run_t = req.time * settings.get("calib1", 1.0)
 
+                _t0 = time.time()
                 pump.set_speed(rpm)
+                _t1 = time.time()
                 pump.set_direction(True)  # forward = dispense
+                _t2 = time.time()
                 started_ok = pump.start()  # now verified via read-back, see modbus_pump.py
-
-                # start() already confirmed (via read-back) the motor is
-                # actually turning by the time it returns, so timing the run
-                # window from right here matches real elapsed motor movement -
-                # not a fixed guess. If it never confirmed starting, skip the
-                # run entirely rather than counting down a window where
-                # nothing was actually dispensed.
-                # Send the stop command EARLY, by however long stop() itself
-                # took to complete last time - the motor keeps physically
-                # running for that whole write+verify round-trip since it
-                # hasn't received/confirmed the stop yet. Waiting until
-                # elapsed >= run_t to even SEND the command means the actual
-                # stop lands run_t + stop_latency later, not at run_t - on a
-                # short run that overshoot is a large fraction of the total
-                # (confirmed: measured 18mL against a 10mL target on 1.61s).
-                stop_at = max(0.0, run_t - pump.last_stop_latency)
+                _t3 = time.time()
+                print(f"[TIMING] set_speed={_t1-_t0:.3f}s  set_direction={_t2-_t1:.3f}s  "
+                      f"start()={_t3-_t2:.3f}s  pre-loop total={_t3-_t0:.3f}s")
+                # Target an ABSOLUTE wall-clock stop time instead of
+                # pre-subtracting the previous stop() call's latency.
+                # The old "run_t - last_stop_latency" approach assumed
+                # stop() latency is roughly constant run-to-run - but on a
+                # noisy RS485 line it varies wildly (0.3s to 2.5s+ measured),
+                # so on a SHORT run the subtraction can exceed run_t itself,
+                # clamping stop_at to 0 and firing stop() almost immediately -
+                # betting THIS call takes as long as the last one did. When it
+                # doesn't, the motor keeps running far past the target
+                # (confirmed: 1.5s target dispensed ~25mL instead of ~10mL).
+                # Matching the Timing page's proven approach instead: just
+                # wait for the real clock to hit the target and stop then -
+                # no prediction, no compounding a bad latency guess.
                 start_t = time.time()
+                target_stop_time = start_t + run_t
                 last_conn_check = start_t
                 while started_ok:
                     if dispense_stop_event.is_set():
                         break
                     elapsed = time.time() - start_t
-                    if elapsed >= stop_at:
+                    if time.time() >= target_stop_time:
                         break
                     # Periodically confirm we still have contact with the
                     # pump. If the wire/adapter gets disconnected mid-run,
@@ -468,7 +472,7 @@ def dispensing_start(req: DispenseRequest):
                     dispense_state["pct"] = min(100, (elapsed / run_t) * 100) if run_t > 0 else 100
                     time.sleep(0.05)
                 pump.stop()  # harmless no-op if genuinely disconnected - see finally below
-
+                print(f"[TIMING] stop() call took={pump.last_stop_latency:.3f}s")
                 # Suck-back angle is a global setting (like calibration factor),
                 # configured once in Settings -> Suck-Back, not re-entered per
                 # dispense - matches the old project and the real controller.
