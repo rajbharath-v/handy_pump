@@ -462,7 +462,7 @@ def dispensing_start(req: DispenseRequest):
                     pump.stop_fast_then_verify()
                     dispense_state["pct"] = min(100, (elapsed / run_t) * 100) if run_t > 0 else 100
                     time.sleep(0.05)
-                pump.stop_fast_then_verify()  # harmless no-op if genuinely disconnected - see finally below
+                # harmless no-op if genuinely disconnected - see finally below
                 print(f"[TIMING] stop() call took={pump.last_stop_latency:.3f}s")
                 # Suck-back angle is a global setting (like calibration factor),
                 # configured once in Settings -> Suck-Back, not re-entered per
