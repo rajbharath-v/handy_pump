@@ -35,6 +35,9 @@ if not connected:
 else:
     print("Serial port opened OK. Now testing Modbus communication...")
     pump = Pump(client, SLAVE_ID)
+    mode_reg = client.read_holding_registers(1020, 1, slave=SLAVE_ID)
+    print("Working mode register (1020):", mode_reg.registers if not mode_reg.isError() else "ERROR")
+    print("(0 = Transferring/software control, 1 = Dispensing/pump's own program)")
     status = pump.read_status()
     print("Pump status:", status)
 

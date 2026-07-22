@@ -170,7 +170,19 @@ class Pump:
         actually started. Without this, a silently-failed start write left
         callers timing a run window against a motor that was never moving.
         """
-        return self._set_run_state_verified(1, want_running=True)
+        with self._lock:
+            self._write_with_retry_locked(
+                lambda: self.client.write_register(REG_START_STOP, 1, slave=self.slave_id),
+                max_attempts=3,
+            )
+            for attempt in range(3):
+                status = self._read_status_locked(max_attempts=2)
+                if status.get("connected") and status.get("running") is True:
+                    self.is_running = True
+                    return True
+                if attempt < 2:
+                    time.sleep(WRITE_RETRY_DELAY)
+        return False
 
     def stop(self) -> bool:
         """
@@ -187,6 +199,20 @@ class Pump:
         result = self._set_run_state_verified(0, want_running=False)
         self.last_stop_latency = time.time() - started
         return result
+    def stop_fast_then_verify(self) -> bool:
+        """Send the stop write immediately with minimal latency, then
+        verify it landed - but the verification doesn't block/delay the
+        physical stop command itself, only confirms it afterward."""
+        with self._lock:
+            ok = self._write_with_retry_locked(
+                lambda: self.client.write_register(REG_START_STOP, 0, slave=self.slave_id),
+                max_attempts=2,
+            )
+        # Verify after the fact - for logging/state, not timing
+        status = self.read_status()
+        if status.get("connected") and status.get("running") is False:
+            self.is_running = False
+        return ok
 
     def set_direction(self, forward: bool) -> bool:
         """Write register 1001: 1 = Forward, 0 = Reverse (confirmed by

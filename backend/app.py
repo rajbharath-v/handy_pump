@@ -431,25 +431,21 @@ def dispensing_start(req: DispenseRequest):
                 _t1 = time.time()
                 pump.set_direction(True)  # forward = dispense
                 _t2 = time.time()
+                # Start the clock BEFORE calling start(), not after - the
+                # write goes out and the motor very likely begins moving
+                # near the start of this call, but start() now waits up to
+                # ~0.6-0.7s to CONFIRM it via read-back. That confirmation
+                # time was being silently excluded from run_t entirely,
+                # causing short dispenses to under-count real motor runtime
+                # by that same ~0.6-0.7s every time (confirmed: consistent
+                # ~1.3s overshoot in volume at 300/400 RPM, invisible at
+                # 100/200 RPM where it's a smaller fraction of the total).
+                start_t = time.time()
+                target_stop_time = start_t + run_t
                 started_ok = pump.start()  # now verified via read-back, see modbus_pump.py
                 _t3 = time.time()
                 print(f"[TIMING] set_speed={_t1-_t0:.3f}s  set_direction={_t2-_t1:.3f}s  "
                       f"start()={_t3-_t2:.3f}s  pre-loop total={_t3-_t0:.3f}s")
-                # Target an ABSOLUTE wall-clock stop time instead of
-                # pre-subtracting the previous stop() call's latency.
-                # The old "run_t - last_stop_latency" approach assumed
-                # stop() latency is roughly constant run-to-run - but on a
-                # noisy RS485 line it varies wildly (0.3s to 2.5s+ measured),
-                # so on a SHORT run the subtraction can exceed run_t itself,
-                # clamping stop_at to 0 and firing stop() almost immediately -
-                # betting THIS call takes as long as the last one did. When it
-                # doesn't, the motor keeps running far past the target
-                # (confirmed: 1.5s target dispensed ~25mL instead of ~10mL).
-                # Matching the Timing page's proven approach instead: just
-                # wait for the real clock to hit the target and stop then -
-                # no prediction, no compounding a bad latency guess.
-                start_t = time.time()
-                target_stop_time = start_t + run_t
                 last_conn_check = start_t
                 while started_ok:
                     if dispense_stop_event.is_set():
@@ -463,15 +459,10 @@ def dispensing_start(req: DispenseRequest):
                     # "Complete" would be a lie - we'd have no way to know
                     # if the motor is even still spinning, in which
                     # direction, or whether stop() below will ever reach it.
-                    now = time.time()
-                    if now - last_conn_check >= 0.5:
-                        last_conn_check = now
-                        if not pump.read_status().get("connected"):
-                            connection_lost[0] = True
-                            break
+                    pump.stop_fast_then_verify()
                     dispense_state["pct"] = min(100, (elapsed / run_t) * 100) if run_t > 0 else 100
                     time.sleep(0.05)
-                pump.stop()  # harmless no-op if genuinely disconnected - see finally below
+                pump.stop_fast_then_verify()  # harmless no-op if genuinely disconnected - see finally below
                 print(f"[TIMING] stop() call took={pump.last_stop_latency:.3f}s")
                 # Suck-back angle is a global setting (like calibration factor),
                 # configured once in Settings -> Suck-Back, not re-entered per
