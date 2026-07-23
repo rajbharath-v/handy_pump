@@ -213,7 +213,22 @@ class Pump:
         if status.get("connected") and status.get("running") is False:
             self.is_running = False
         return ok
-
+    def start_fast(self) -> bool:
+        """Send the start write immediately with minimal latency, no
+        confirmation polling. Used for suck-back, where the whole reversal
+        window can be a fraction of a second - start()'s normal ~0.5-0.7s
+        confirmation overhead alone is far longer than that, making any
+        timing built on top of it meaningless (a 45-degree reversal was
+        taking 3-4 full spins because the confirmation delay, not the
+        actual sleep, was consuming the whole window)."""
+        with self._lock:
+            ok = self._write_with_retry_locked(
+                lambda: self.client.write_register(REG_START_STOP, 1, slave=self.slave_id),
+                max_attempts=2,
+            )
+        if ok:
+            self.is_running = True
+        return ok
     def set_direction(self, forward: bool) -> bool:
         """Write register 1001: 1 = Forward, 0 = Reverse (confirmed by
         physically watching the motor - the opposite of what was assumed)."""

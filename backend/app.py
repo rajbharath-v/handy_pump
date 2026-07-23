@@ -472,7 +472,7 @@ def dispensing_start(req: DispenseRequest):
                     pump.set_direction(False)
                     reversal_start = time.time()  # motor is confirmed already
                     # reversing by the time start() returns below
-                    if pump.start():
+                    if pump.start_fast():
                         # Time the suck-back off the pump's OWN reported speed,
                         # not the commanded one - if set_speed() silently failed,
                         # the motor could still be spinning at a leftover speed.
