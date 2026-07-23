@@ -396,7 +396,7 @@ def dispensing_start(req: DispenseRequest):
     if rpm < 1 or rpm > MAX_RPM:
         return {"ok": False, "error": f"Not achievable: needs {rpm:.0f} RPM (max {MAX_RPM})."}
     rpm = round(rpm, 1)
-
+    print(f"[TIMING] req.vol={req.vol}  req.time={req.time}  rpm={rpm}")
     dispense_stop_event.clear()
     dispense_state.update({
         "running": True, "cycle": 0, "total_cycles": req.repeat,
@@ -425,7 +425,7 @@ def dispensing_start(req: DispenseRequest):
                 # rate - see /api/calibration/apply. >1 means it under-delivers
                 # and needs to run longer to hit the real target volume.
                 run_t = req.time * settings.get("calib1", 1.0)
-
+                print(f"[TIMING] run_t={run_t:.3f}")
                 _t0 = time.time()
                 pump.set_speed(rpm)
                 _t1 = time.time()
@@ -459,10 +459,9 @@ def dispensing_start(req: DispenseRequest):
                     # "Complete" would be a lie - we'd have no way to know
                     # if the motor is even still spinning, in which
                     # direction, or whether stop() below will ever reach it.
-                    pump.stop_fast_then_verify()
                     dispense_state["pct"] = min(100, (elapsed / run_t) * 100) if run_t > 0 else 100
                     time.sleep(0.05)
-                # harmless no-op if genuinely disconnected - see finally below
+                pump.stop_fast_then_verify()  # the ONE stop call, right here after the loop
                 print(f"[TIMING] stop() call took={pump.last_stop_latency:.3f}s")
                 # Suck-back angle is a global setting (like calibration factor),
                 # configured once in Settings -> Suck-Back, not re-entered per
@@ -544,6 +543,8 @@ def timing_toggle(req: ToggleRequest):
 def timing_activate(req: TimingRequest):
     if motor_lock["owner"] != "timing":
         return {"ok": False, "error": "Turn on the Timing toggle first."}
+    if timing_state.get("active"):
+        return {"ok": False, "error": "A timer is already active. Cancel it first before setting a new one."}
     if not req.start_enabled and not req.stop_enabled:
         return {"ok": False, "error": "Enable at least one of Start/Stop."}
     # When both are set, Stop must be chronologically after Start - without
@@ -594,31 +595,31 @@ def timing_activate(req: TimingRequest):
         timing_state["status"] = "Timer completed."
         if motor_lock["owner"] == "timing":
             motor_lock["owner"] = None
+            
+    start_fired = [False]
+    stop_fired = [False]
 
     def watch():
-        while not timing_stop_event.is_set():
-            now = datetime.now()
-            now_min = (now.hour, now.minute)
+            while not timing_stop_event.is_set():
+                if req.start_enabled and in_window(req.start_h, req.start_m, req.start_s):
+                    if not start_fired[0]:
+                        start_fired[0] = True
+                        pump.set_speed(req.rpm)
+                        pump.set_direction(req.forward)
+                        pump.start()
+                        if req.start_freq == "once" and not req.stop_enabled:
+                            finish()
+                            break
 
-            if req.start_enabled and in_window(req.start_h, req.start_m, req.start_s):
-                if start_fired[0] != now_min:
-                    start_fired[0] = now_min
-                    pump.set_speed(req.rpm)
-                    pump.set_direction(req.forward)
-                    pump.start()
-                    if req.start_freq == "once" and not req.stop_enabled:
-                        finish()
-                        break
+                if req.stop_enabled and in_window(req.stop_h, req.stop_m, req.stop_s):
+                    if not stop_fired[0]:
+                        stop_fired[0] = True
+                        pump.stop()
+                        if req.stop_freq == "once":
+                            finish()
+                            break
 
-            if req.stop_enabled and in_window(req.stop_h, req.stop_m, req.stop_s):
-                if stop_fired[0] != now_min:
-                    stop_fired[0] = now_min
-                    pump.stop()
-                    if req.stop_freq == "once":
-                        finish()
-                        break
-
-            time.sleep(0.25)
+                time.sleep(0.25)
 
     timing_watch_thread = threading.Thread(target=watch, daemon=True)
     timing_watch_thread.start()
