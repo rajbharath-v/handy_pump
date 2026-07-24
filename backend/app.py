@@ -250,6 +250,9 @@ class CalibrateApplyRequest(BaseModel):
 def start_pump():
     if motor_lock["owner"] is not None:
         return {"ok": False, "error": lock_error(motor_lock["owner"])}
+    status = pump.read_status()
+    if not status.get("connected"):
+        return {"ok": False, "error": "Pump is not connected. Check the cable and try again."}
     ok = pump.start()
     return {"ok": ok}
 
@@ -262,8 +265,6 @@ def reset_volume():
 
 @app.post("/api/pump/stop")
 def stop_pump():
-    if motor_lock["owner"] is not None:
-        return {"ok": False, "error": lock_error(motor_lock["owner"])}
     ok = pump.stop()
     return {"ok": ok}
 
@@ -272,6 +273,9 @@ def stop_pump():
 def set_speed(req: SpeedRequest):
     if motor_lock["owner"] is not None:
         return {"ok": False, "error": lock_error(motor_lock["owner"])}
+    status = pump.read_status()
+    if not status.get("connected"):
+        return {"ok": False, "error": "Pump is not connected. Check the cable and try again."}
     rpm = max(0.0, min(MAX_RPM, req.rpm))  # clamp to safe range
     ok = pump.set_speed(rpm)
     return {"ok": ok, "rpm": rpm}
@@ -281,6 +285,9 @@ def set_speed(req: SpeedRequest):
 def set_direction(req: DirectionRequest):
     if motor_lock["owner"] is not None:
         return {"ok": False, "error": lock_error(motor_lock["owner"])}
+    status = pump.read_status()
+    if not status.get("connected"):
+        return {"ok": False, "error": "Pump is not connected. Check the cable and try again."}
     ok = pump.set_direction(req.forward)
     return {"ok": ok}
 
@@ -390,7 +397,9 @@ def dispensing_start(req: DispenseRequest):
         return {"ok": False, "error": "A dispense cycle is already running."}
     if req.vol <= 0 or req.time <= 0 or req.repeat < 1:
         return {"ok": False, "error": "Volume, time and repeat must be greater than 0."}
-
+    status = pump.read_status()
+    if not status.get("connected"):
+        return {"ok": False, "error": "Pump is not connected. Check the cable and try again."}
     tube = state["tube"]
     rpm = calc_required_rpm(tube, req.vol, req.time)
     if rpm < 1 or rpm > MAX_RPM:
@@ -467,7 +476,9 @@ def dispensing_start(req: DispenseRequest):
                 # configured once in Settings -> Suck-Back, not re-entered per
                 # dispense - matches the old project and the real controller.
                 suckback_angle = settings.get("suckback1", 0.0)
-                if suckback_angle > 0 and rpm > 0 and started_ok and not connection_lost[0]:
+                is_last_cycle = (cycle == req.repeat - 1)
+                is_last_cycle = (cycle == req.repeat - 1)
+                if suckback_angle > 0 and rpm > 0 and started_ok and not connection_lost[0] and is_last_cycle:
                     pump.set_speed(rpm)
                     pump.set_direction(False)
                     reversal_start = time.time()  # motor is confirmed already
@@ -541,12 +552,16 @@ def timing_toggle(req: ToggleRequest):
 
 @app.post("/api/timing/activate")
 def timing_activate(req: TimingRequest):
+    status = pump.read_status()
+    if not status.get("connected"):
+        return {"ok": False, "error": "Pump is not connected. Check the cable and try again."}
     if motor_lock["owner"] != "timing":
         return {"ok": False, "error": "Turn on the Timing toggle first."}
     if timing_state.get("active"):
         return {"ok": False, "error": "A timer is already active. Cancel it first before setting a new one."}
     if not req.start_enabled and not req.stop_enabled:
         return {"ok": False, "error": "Enable at least one of Start/Stop."}
+    
     # When both are set, Stop must be chronologically after Start - without
     # this, a Stop time earlier in the day than Start would fire immediately
     # (or never meaningfully constrain the run), matching the old project's
@@ -682,6 +697,9 @@ def calibration_run(req: CalibrateRunRequest):
         return {"ok": False, "error": "A calibration run is already in progress."}
     if req.vol <= 0:
         return {"ok": False, "error": "Target volume must be greater than 0."}
+    status = pump.read_status()
+    if not status.get("connected"):
+        return {"ok": False, "error": "Pump is not connected. Check the cable and try again."}
 
     tube = state["tube"]
     rpm = max(1, min(MAX_RPM, req.rpm))
@@ -698,9 +716,13 @@ def calibration_run(req: CalibrateRunRequest):
         try:
             pump.set_speed(rpm)
             pump.set_direction(req.forward)
-            pump.start()
-            time.sleep(run_t)
-            pump.stop()
+            start_t = time.time()
+            target_stop_time = start_t + run_t
+            started_ok = pump.start()
+            if started_ok:
+                while time.time() < target_stop_time:
+                    time.sleep(0.05)
+            pump.stop_fast_then_verify()
             calib_state["status"] = "Done! Measure the actual liquid, enter it below, then Apply."
         finally:
             calib_state["running"] = False
@@ -709,7 +731,6 @@ def calibration_run(req: CalibrateRunRequest):
 
     threading.Thread(target=run, daemon=True).start()
     return {"ok": True, "time": round(run_t, 2), "flow": round(flow, 3)}
-
 
 @app.post("/api/calibration/apply")
 def calibration_apply(req: CalibrateApplyRequest):
