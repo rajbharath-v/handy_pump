@@ -5,11 +5,11 @@
   "parity": "E",
   "slave1": 1,
   "slave2": 2,
-  "tube1": "25#",
+  "tube1": "16#",
   "tube2": "16#",
   "calib1": 1.0,
   "calib2": 1.0,
-  "suckback1": 0.0,
+  "suckback1": 360.0,
   "suckback2": 0,
   "recipes": [
     {

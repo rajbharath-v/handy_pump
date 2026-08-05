@@ -28,11 +28,23 @@ def run_server():
 
 
 if __name__ == "__main__":
+    import urllib.request
+    import urllib.error
+
     server_thread = threading.Thread(target=run_server, daemon=True)
     server_thread.start()
 
-    time.sleep(1)  # give uvicorn a moment to start before opening the window
-
+    # Poll for the server actually being up instead of guessing a fixed
+    # delay - a bundled .exe's first launch has to self-extract and import
+    # everything from scratch, which can take much longer on a different
+    # (or first-run/slower) machine than the 1s that worked in development,
+    # causing "127.0.0.1 refused to connect" if the window opens too early.
+    for _ in range(60):  # up to ~30s, checked every 0.5s
+        try:
+            urllib.request.urlopen("http://127.0.0.1:8756", timeout=0.5)
+            break
+        except (urllib.error.URLError, ConnectionError):
+            time.sleep(0.5)
     webview.create_window(
         "Pump HMI Pro",
         "http://127.0.0.1:8756",

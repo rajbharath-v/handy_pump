@@ -39,13 +39,51 @@ from modbus_pump import Pump, WORKING_MODE_TRANSFERRING
 # internal retry chatter.
 logging.getLogger("pymodbus").setLevel(logging.CRITICAL)
 
-SETTINGS_PATH = Path(__file__).parent / "settings.json"
-FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
+import sys
 
+if getattr(sys, "frozen", False):
+    # Running as a PyInstaller .exe - __file__ points inside a temporary
+    # extraction folder that gets wiped on exit, so settings MUST live
+    # somewhere persistent instead, or the client's COM port/tube/
+    # calibration would silently reset every time they restart the app.
+    # sys.executable is the real .exe's location on disk - stable across
+    # restarts, and where the client would expect their config to live.
+    BASE_DIR = Path(sys.executable).parent
+    FRONTEND_DIR = Path(sys._MEIPASS) / "frontend"
+else:
+    BASE_DIR = Path(__file__).parent
+    FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
+
+SETTINGS_PATH = BASE_DIR / "settings.json"
 app = FastAPI(title="Pump HMI Pro")
 
 
+DEFAULT_SETTINGS = {
+    "simulate": False,
+    "port": "",
+    "baudrate": 9600,
+    "parity": "E",
+    "slave1": 1,
+    "slave2": 2,
+    "tube1": "16#",
+    "tube2": "16#",
+    "calib1": 1.0,
+    "calib2": 1.0,
+    "suckback1": 0.0,
+    "suckback2": 0,
+    "recipes": [],
+}
+
+
 def load_settings() -> dict:
+    # First run on a new machine (or a fresh install) won't have a
+    # settings.json next to the .exe yet - create one with sane defaults
+    # instead of crashing, so the app can still open and the person can
+    # configure their COM port from the Settings page.
+    if not SETTINGS_PATH.exists():
+        with open(SETTINGS_PATH, "w") as f:
+            json.dump(DEFAULT_SETTINGS, f, indent=2)
+        return dict(DEFAULT_SETTINGS)
     with open(SETTINGS_PATH) as f:
         return json.load(f)
 
@@ -89,7 +127,15 @@ def build_pump():
         # fast a genuinely failed attempt gives up and retries.
         stopbits=1, bytesize=8, timeout=0.25,
     )
-    client.connect()
+    connect_result = client.connect()
+    print(f"[DEBUG] client.connect() returned: {connect_result}")
+    print(f"[DEBUG] port={settings.get('port')!r} baudrate={settings.get('baudrate')} parity={settings.get('parity')!r}")
+    try:
+        import serial.tools.list_ports
+        ports = [p.device for p in serial.tools.list_ports.comports()]
+        print(f"[DEBUG] pyserial sees these ports: {ports}")
+    except Exception as e:
+        print(f"[DEBUG] pyserial port listing FAILED: {e!r}")
     new_pump = Pump(client, settings.get("slave1", 1))
     # Dashboard's manual RPM slider needs "Transferring" mode - the pump can
     # come up in "Dispensing" mode (e.g. left over from a previous session
@@ -196,6 +242,7 @@ class DispenseRequest(BaseModel):
     time: float
     pause: float = 1.0
     repeat: int = 1
+    forward: bool = True
 
 
 class SuckbackRequest(BaseModel):
@@ -438,7 +485,7 @@ def dispensing_start(req: DispenseRequest):
                 _t0 = time.time()
                 pump.set_speed(rpm)
                 _t1 = time.time()
-                pump.set_direction(True)  # forward = dispense
+                pump.set_direction(req.forward) # forward = dispense
                 _t2 = time.time()
                 # Start the clock BEFORE calling start(), not after - the
                 # write goes out and the motor very likely begins moving
@@ -477,30 +524,33 @@ def dispensing_start(req: DispenseRequest):
                 # dispense - matches the old project and the real controller.
                 suckback_angle = settings.get("suckback1", 0.0)
                 is_last_cycle = (cycle == req.repeat - 1)
-                is_last_cycle = (cycle == req.repeat - 1)
                 if suckback_angle > 0 and rpm > 0 and started_ok and not connection_lost[0] and is_last_cycle:
-                    pump.set_speed(rpm)
-                    pump.set_direction(False)
-                    reversal_start = time.time()  # motor is confirmed already
-                    # reversing by the time start() returns below
+                    # Deliberately slow, fixed RPM for suck-back, not the
+                    # dispense's own (possibly much higher) rpm. At high RPM
+                    # the intended angle can be physically SMALLER than the
+                    # unavoidable ~150-300ms of RS485 transaction overhead
+                    # needed just to issue the reversal - e.g. 45 degrees at
+                    # 400 RPM is only ~19ms, less than a single settle gap
+                    # alone. A slow suckback speed makes the same angle take
+                    # proportionally longer, giving real headroom for the
+                    # timing to be accurate regardless of what angle is set.
+                    SUCKBACK_RPM = 25.0
+                    pump.set_speed(SUCKBACK_RPM)
+                    # Suck-back reverses relative to whatever direction THIS
+                    # dispense actually ran in - not a hardcoded direction.
+                    # If the dispense ran reverse, suck-back must run forward
+                    # to pull liquid back the same way, and vice versa.
+                    pump.set_direction(not req.forward)
+                    reversal_start = time.time()
                     if pump.start_fast():
-                        # Time the suck-back off the pump's OWN reported speed,
-                        # not the commanded one - if set_speed() silently failed,
-                        # the motor could still be spinning at a leftover speed.
                         live_status = pump.read_status()
-                        actual_rpm = live_status.get("rpm") or rpm
+                        actual_rpm = live_status.get("rpm") or SUCKBACK_RPM
                         target = calc_suckback_time(suckback_angle, actual_rpm)
-                        # Subtract REAL elapsed time since the motor actually
-                        # started reversing (set_speed + set_direction + start's
-                        # settle delays, plus the read_status() call above, all
-                        # add real time the motor was already turning) - a flat
-                        # guessed subtraction under-accounted for this and is
-                        # exactly what turned "360 degrees" into 3-4 full spins.
                         already_elapsed = time.time() - reversal_start
                         sb_time = max(0.0, target - already_elapsed)
                         time.sleep(sb_time)
-                    pump.stop()
-                    pump.set_direction(True)
+                    pump.stop_fast_then_verify()
+                    pump.set_direction(req.forward)
 
                 # NOTE: state["volume_ml"] is NOT incremented here. The
                 # WebSocket loop already accumulates it continuously in
@@ -806,7 +856,14 @@ async def status_socket(ws: WebSocket):
                 # volume relative to the live Flow rate readout, which is
                 # always computed fresh from the real RPM.
                 flow = calc_flow_rate(state["tube"], status["rpm"])
-                state["volume_ml"] += flow * (dt / 60)
+                if status.get("forward"):
+                    state["volume_ml"] += flow * (dt / 60)
+                else:
+                    # Reverse motion pulls liquid back out of the vessel -
+                    # the level should visibly drain, not just freeze in
+                    # place, so the animation matches what's physically
+                    # happening. Floored at 0 so it can't go negative.
+                    state["volume_ml"] = max(0.0, state["volume_ml"] - flow * (dt / 60))
             status["volume_ml"] = round(state["volume_ml"], 3)
             status["lock"] = motor_lock["owner"]
             status["dispensing"] = dict(dispense_state)

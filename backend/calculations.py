@@ -17,11 +17,11 @@ MAX_RPM = 400
 # the original unverified datasheet figures - don't assume they have the
 # same ~28% error without testing each one the same way.
 TUBE_MAX_FLOW = {
-    "13#": 13.20,
+    "13#": 19.50,
     "14#": 44.67,
     "19#": 125.00,
-    "16#": 190.80,
-    "25#": 408.00,
+    "16#": 220.00,
+    "25#": 406.00,
 }
 
 
