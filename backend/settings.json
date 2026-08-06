@@ -5,11 +5,11 @@
   "parity": "E",
   "slave1": 1,
   "slave2": 2,
-  "tube1": "16#",
+  "tube1": "13#",
   "tube2": "16#",
   "calib1": 1.0,
   "calib2": 1.0,
-  "suckback1": 360.0,
+  "suckback1": 340.0,
   "suckback2": 0,
   "recipes": [
     {
@@ -24,11 +24,11 @@
     {
       "tube": "16#",
       "vol": 10.0,
-      "time": 70.0,
-      "pause": 1.0,
+      "time": 13.0,
+      "pause": 2.0,
       "repeat": 1,
       "speed": 60.0,
-      "suckback": 0.0
+      "suckback": 340.0
     }
   ]
 }

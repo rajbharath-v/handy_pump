@@ -41,9 +41,12 @@ body {
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand-mark {
   width: 36px; height: 36px; border-radius: 10px;
-  background: linear-gradient(135deg, var(--accent), var(--teal));
+  background: #ffffff;
   display: flex; align-items: center; justify-content: center;
-  font-size: 17px; color: white;
+  overflow: hidden;
+}
+.brand-logo {
+  width: 100%; height: 100%; object-fit: contain; padding: 3px;
 }
 .brand-name { font-size: 14.5px; font-weight: 600; color: white; }
 .brand-sub { font-size: 11px; color: #93a8bd; }
@@ -210,7 +213,14 @@ body {
 .config-flow-row span:first-child { color: #aebccb; }
 .config-flow-row span:last-child { font-family: 'Consolas', monospace; font-weight: 600; color: var(--teal); }
 
-.hidden { display: none; }
+/* !important is deliberate: .hidden must always win regardless of where in
+   this file (or in what order) some other class also sets "display" on the
+   same element. Without it, any later rule with equal specificity (a single
+   class selector, same as .hidden) - e.g. .danger-banner{display:flex} -
+   silently wins by CSS cascade order and the element stays visible even
+   with "hidden" in its class list. That exact bug made the disconnect
+   banner show permanently regardless of actual connection state. */
+.hidden { display: none !important; }
 .placeholder-card { text-align: center; padding: 3rem 1rem; color: var(--text-muted); }
 .placeholder-card .icon { width: 36px; height: 36px; color: var(--accent); margin: 0 auto 8px; display: block; }
 
@@ -218,6 +228,23 @@ body {
 .lock-banner {
   background: var(--warning-bg); color: var(--warning); border-radius: 8px;
   padding: 10px 14px; font-size: 13px; font-weight: 600; margin-bottom: 1rem;
+}
+
+/* Cable/pump disconnect alarm - global, visible on every tab and in
+   Settings, not just Dashboard (see index.html for why it lives outside
+   dash-grid). Pulses gently so it reads as an active alarm, not a static
+   label that's easy to miss. */
+.danger-banner {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--danger-bg); color: var(--danger);
+  border: 1px solid var(--danger); border-radius: 8px;
+  padding: 12px 16px; margin: 1.25rem 2rem 0; font-size: 13.5px; font-weight: 700;
+  animation: danger-pulse 1.6s ease-in-out infinite;
+}
+.danger-banner .icon { width: 18px; height: 18px; flex-shrink: 0; }
+@keyframes danger-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(220,38,38,0.35); }
+  50% { box-shadow: 0 0 0 6px rgba(220,38,38,0); }
 }
 
 /* ON/OFF toggle buttons (Dispensing/Timing "must be ON to control this page" gate) */
@@ -271,6 +298,21 @@ body {
   border: 1px solid var(--border); border-radius: 6px; padding: 6px 2px; color: var(--navy);
 }
 
+/* Small +/- stepper buttons flanking a numeric HMI field (Timing's H/M/S,
+   Suck-Back's angle) - tapping is easier than typing on a touchscreen, but
+   the input itself stays a normal typable text box, it's just flanked
+   rather than replaced. */
+.time-stepper { display: inline-flex; align-items: center; gap: 3px; }
+.time-stepper .time-input { width: 34px; }
+.step-btn {
+  width: 22px; height: 22px; padding: 0; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: 5px; background: #f4f8fb; color: var(--navy);
+  font-size: 14px; font-weight: 700; line-height: 1; cursor: pointer; user-select: none;
+}
+.step-btn:hover { background: #e7edf3; }
+.step-btn:active { background: var(--accent); border-color: var(--accent); color: white; transform: scale(0.95); }
+
 /* Calibration */
 .hint-box {
   background: #f4f8fb; border-left: 3px solid var(--accent); border-radius: 6px;
@@ -280,6 +322,36 @@ body {
 .adj-btn { border: none; border-radius: 6px; padding: 6px 12px; font-size: 12.5px; font-weight: 700; color: white; cursor: pointer; }
 .adj-btn.adj-neg { background: var(--danger); }
 .adj-btn.adj-pos { background: var(--success); }
+
+/* On-screen numeric keypad - tap a Timing H/M/S field to open. See app.js
+   openNumpad(). Sits above everything else in the app (nothing else uses
+   z-index), and reuses .hidden (display:none !important) to stay closed
+   until openNumpad() removes that class. */
+.numpad-overlay {
+  position: fixed; inset: 0; z-index: 1000;
+  background: rgba(15,41,66,0.55);
+  display: flex; align-items: center; justify-content: center;
+}
+.numpad-card {
+  background: var(--card); border-radius: var(--radius);
+  box-shadow: 0 12px 32px rgba(15,41,66,0.35);
+  padding: 1.25rem; width: 260px;
+}
+.numpad-title { font-size: 13px; font-weight: 600; color: var(--text-muted); text-align: center; margin-bottom: 6px; }
+.numpad-readout {
+  font-family: 'Consolas', monospace; font-size: 32px; font-weight: 700; color: var(--navy);
+  text-align: center; background: #f4f8fb; border-radius: 8px; padding: 10px; margin-bottom: 12px;
+}
+.numpad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.numpad-btn {
+  padding: 14px 0; border-radius: 8px; border: 1px solid var(--border); background: #f4f8fb;
+  color: var(--navy); font-size: 18px; font-weight: 600; cursor: pointer;
+}
+.numpad-btn:hover { background: #e7edf3; }
+.numpad-btn:active { background: var(--accent); color: white; border-color: var(--accent); }
+.numpad-btn.numpad-clear { color: var(--danger); }
+.numpad-btn.numpad-back { color: var(--warning); }
+.numpad-actions { display: flex; gap: 8px; margin-top: 12px; }
 
 /* Common Mode: recipe table */
 .recipe-table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-size: 12.5px; }

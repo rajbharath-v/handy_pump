@@ -1,0 +1,57 @@
+2026-08-06 15:01:19,032 INFO root: === Precision Pump Control starting (frozen=False) ===
+2026-08-06 15:01:21,325 INFO root: build_pump(): simulate=False port='COM9' baudrate=9600 parity='E'
+2026-08-06 15:01:21,452 INFO root: build_pump(): client.connect() returned True
+2026-08-06 15:01:21,470 INFO root: build_pump(): pyserial sees these ports: ['COM9', 'COM8', 'COM10', 'COM3', 'COM5', 'COM11', 'COM6', 'COM7', 'COM4']
+2026-08-06 15:01:21,773 INFO root: build_pump(): set_working_mode(TRANSFERRING) -> False
+2026-08-06 15:01:21,908 ERROR root: Uncaught exception in thread 'Thread-1 (run_server)':
+Traceback (most recent call last):
+  File "C:\Users\rajbh\AppData\Roaming\Python\Python312\site-packages\uvicorn\server.py", line 164, in startup
+    server = await loop.create_server(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Program Files\Python312\Lib\asyncio\base_events.py", line 1570, in create_server
+    raise OSError(err.errno, msg) from None
+OSError: [Errno 10048] error while attempting to bind on address ('127.0.0.1', 8756): only one usage of each socket address (protocol/network address/port) is normally permitted
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Program Files\Python312\Lib\threading.py", line 1073, in _bootstrap_inner
+    self.run()
+  File "C:\Program Files\Python312\Lib\threading.py", line 1010, in run
+    self._target(*self._args, **self._kwargs)
+  File "D:\COMPANY\pump_hmi_pro\main.py", line 93, in run_server
+    uvicorn.run(app, host="127.0.0.1", port=8756, log_level="warning")
+  File "C:\Users\rajbh\AppData\Roaming\Python\Python312\site-packages\uvicorn\main.py", line 594, in run
+    server.run()
+  File "C:\Users\rajbh\AppData\Roaming\Python\Python312\site-packages\uvicorn\server.py", line 67, in run
+    return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Program Files\Python312\Lib\asyncio\runners.py", line 194, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "C:\Program Files\Python312\Lib\asyncio\runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Program Files\Python312\Lib\asyncio\base_events.py", line 672, in run_until_complete
+    self.run_forever()
+  File "C:\Program Files\Python312\Lib\asyncio\windows_events.py", line 321, in run_forever
+    super().run_forever()
+  File "C:\Program Files\Python312\Lib\asyncio\base_events.py", line 639, in run_forever
+    self._run_once()
+  File "C:\Program Files\Python312\Lib\asyncio\base_events.py", line 1985, in _run_once
+    handle._run()
+  File "C:\Program Files\Python312\Lib\asyncio\events.py", line 88, in _run
+    self._context.run(self._callback, *self._args)
+  File "C:\Users\rajbh\AppData\Roaming\Python\Python312\site-packages\uvicorn\server.py", line 71, in serve
+    await self._serve(sockets)
+  File "C:\Users\rajbh\AppData\Roaming\Python\Python312\site-packages\uvicorn\server.py", line 86, in _serve
+    await self.startup(sockets=sockets)
+  File "C:\Users\rajbh\AppData\Roaming\Python\Python312\site-packages\uvicorn\server.py", line 174, in startup
+    sys.exit(1)
+SystemExit: 1
+
+2026-08-06 15:02:11,884 INFO root: === Precision Pump Control starting (frozen=False) ===
+2026-08-06 15:02:12,809 INFO root: build_pump(): simulate=False port='COM9' baudrate=9600 parity='E'
+2026-08-06 15:02:12,874 INFO root: build_pump(): client.connect() returned True
+2026-08-06 15:02:12,906 INFO root: build_pump(): pyserial sees these ports: ['COM9', 'COM8', 'COM10', 'COM3', 'COM5', 'COM11', 'COM6', 'COM7', 'COM4']
+2026-08-06 15:02:13,213 INFO root: build_pump(): set_working_mode(TRANSFERRING) -> False

@@ -101,8 +101,8 @@ function renderCommunicationPanel() {
     </div>
     <div class="comm-status" id="commStatus">Checking…</div>
     <div class="btn-row">
-      <button class="btn btn-primary" id="portCheckBtn">Check Connection</button>
-      <button class="btn btn-ghost" id="portSaveBtn">Save &amp; Reconnect</button>
+      <button class="btn btn-ghost" id="portCheckBtn">Check Connection</button>
+      <button class="btn btn-primary" id="portSaveBtn">Save &amp; Reconnect</button>
     </div>
   `;
   document.getElementById("portRefreshBtn").addEventListener("click", loadPorts);
@@ -180,7 +180,7 @@ function renderConfigurationPanel() {
   settingsSubContent.innerHTML = `
     <div class="comm-row">
       <label>Pump head</label>
-      <div class="config-readonly">OEM-KTB010</div>
+      <div class="config-readonly">precision control pump</div>
     </div>
     <div class="comm-row">
       <label>Tubing size</label>
@@ -254,12 +254,33 @@ function renderSuckbackPanel() {
       prevent liquid dripping when the pump stops. This applies globally,
       wherever the pump reverses after dispensing.
     </div>
-    <div class="field"><label>Suck-Back Angle</label><div class="field-input"><input type="number" id="suckbackAngle" min="0" max="360" step="1" value="0"><span>deg</span></div></div>
+    <div class="field">
+      <label>Suck-Back Angle</label>
+      <div class="field-input">
+        <span class="time-stepper">
+          <button type="button" class="step-btn" data-target="suckbackAngle" data-dir="-1">−</button>
+          <input type="number" id="suckbackAngle" min="0" max="360" step="1" value="0" class="time-input" style="width:48px;">
+          <button type="button" class="step-btn" data-target="suckbackAngle" data-dir="1">+</button>
+        </span>
+        <span>deg</span>
+      </div>
+    </div>
     <div class="btn-row">
       <button class="btn btn-primary" id="suckbackSaveBtn">Save</button>
     </div>
   `;
   document.getElementById("suckbackSaveBtn").addEventListener("click", saveSuckback);
+  // Same reasoning as the Timing H/M/S fields (see the comment there): the
+  // browser's own number-input max isn't reliably enforced while typing in
+  // this app's webview, which is exactly what let this field silently cap
+  // out around 350 instead of the documented 0-360 - clamp it ourselves.
+  const suckbackInput = document.getElementById("suckbackAngle");
+  suckbackInput.addEventListener("input", () => {
+    if (suckbackInput.value === "") return;
+    const v = Math.min(360, Math.max(0, parseFloat(suckbackInput.value) || 0));
+    if (String(v) !== suckbackInput.value) suckbackInput.value = v;
+  });
+  document.querySelectorAll("#settingsSubContent .step-btn").forEach(btn => wireStepBtn(btn, false));
   loadSuckback();
 }
 
@@ -331,6 +352,12 @@ async function initTubeState() {
   TUBE_MAX_FLOW = tubesRes.tubes;
   currentTube = settingsRes.tube;
   tubeText.textContent = currentTube;
+  // restoreLastSession is defined further down (after Dispensing/Timing/
+  // Calibration's own elements exist) but is safe to call from here - this
+  // whole function only resumes running (past the await above) once the
+  // rest of this script has already finished executing top to bottom, so
+  // every element it touches is already declared by the time this runs.
+  restoreLastSession(settingsRes);
 }
 initTubeState();
 // Dashboard has no real "bottle full" concept - there's no sensor and no
@@ -366,7 +393,7 @@ function animateFrame(status, dtMs) {
     forward = status.forward;
   }
   if (forward !== lastForward) {
-    dirText.textContent = forward ? "CW · dispense" : "CCW · suck-back";
+    dirText.textContent = forward ? "CW · forward" : "CCW · reverse";
     // Reversing an SVG arc's direction of travel requires swapping BOTH the
     // start/end points AND the sweep-flag (last "0 1"/"0 0" before the end
     // coords) - swapping only the points (as this used to do) draws a
@@ -383,19 +410,20 @@ function animateFrame(status, dtMs) {
     t2 += stepScale;
     const speedFactor = Math.max(0.3, rpm / 150);
 
-    if (forward) {
-      flowDots.forEach((d, i) => { d.setAttribute("cy", 62 + ((t2 * speedFactor + i * 18) % 55)); d.style.opacity = 1; });
-      dropCycleLen = Math.max(10, 45 / speedFactor);
-      dropPhase += stepScale;
-      const p = dropPhase % dropCycleLen;
-      const frac = p / dropCycleLen;
-      if (frac < 0.65) { drop.setAttribute("transform", `translate(0,0) scale(${0.3 + frac * 1.1})`); drop.style.opacity = 1; }
-      else if (frac < 0.9) { const ff = (frac - 0.65) / 0.25; drop.setAttribute("transform", `translate(0,${ff * ff * 88}) scale(1.4)`); drop.style.opacity = 1; }
-      else { drop.style.opacity = 0; if (p === Math.floor(dropCycleLen * 0.9)) { rippleActive = true; rippleT = 0; } }
-    } else {
-      flowDots.forEach((d, i) => { d.setAttribute("cy", 90 - ((t2 * speedFactor + i * 18) % 55)); d.style.opacity = 1; });
-      drop.style.opacity = 0;
-    }
+    // Forward and Reverse are BOTH fill operations here (two different
+    // outlets/vessels - "this side or that side" - not a fill/drain pair),
+    // so the vessel-fill animation (flow dots, drop falling in, ripple on
+    // landing) is IDENTICAL for both directions. Only the rotor's spin
+    // direction and the Direction readout above differ - that's real
+    // physical state, not tied to fill vs. drain.
+    flowDots.forEach((d, i) => { d.setAttribute("cy", 62 + ((t2 * speedFactor + i * 18) % 55)); d.style.opacity = 1; });
+    dropCycleLen = Math.max(10, 45 / speedFactor);
+    dropPhase += stepScale;
+    const p = dropPhase % dropCycleLen;
+    const frac = p / dropCycleLen;
+    if (frac < 0.65) { drop.setAttribute("transform", `translate(0,0) scale(${0.3 + frac * 1.1})`); drop.style.opacity = 1; }
+    else if (frac < 0.9) { const ff = (frac - 0.65) / 0.25; drop.setAttribute("transform", `translate(0,${ff * ff * 88}) scale(1.4)`); drop.style.opacity = 1; }
+    else { drop.style.opacity = 0; if (p === Math.floor(dropCycleLen * 0.9)) { rippleActive = true; rippleT = 0; } }
   } else {
     flowDots.forEach(d => d.style.opacity = 0);
     drop.style.opacity = 0;
@@ -441,9 +469,15 @@ function animateFrame(status, dtMs) {
 // ---------- WebSocket: live status from the backend ----------
 // connDot/connText reflect whether the PUMP responded (status.connected),
 // not just whether the browser reached our own local backend.
+const cableDangerBanner = document.getElementById("cableDangerBanner");
 function setConnPill(connected) {
   connDot.className = "dot " + (connected ? "online" : "offline");
   connText.textContent = connected ? "Connected" : "No pump";
+  // Same signal drives the global disconnect alarm - visible on every
+  // tab, not just Dashboard, since a pulled cable matters no matter what
+  // page you're looking at. The backend has already stopped the motor
+  // (best-effort) by the time this fires - see status_socket in app.py.
+  cableDangerBanner.classList.toggle("hidden", connected);
 }
 
 let latestStatus = { rpm: 0, running: false, forward: true, volume_ml: 0, connected: false, lock: null };
@@ -466,7 +500,16 @@ function applyLockState(lock) {
 function connectWS() {
   const ws = new WebSocket(`ws://${location.host}/ws/status`);
   ws.onopen = () => { connText.textContent = "Connecting…"; };
-  ws.onclose = () => { connDot.className = "dot offline"; connText.textContent = "Disconnected"; setTimeout(connectWS, 1500); };
+  ws.onclose = () => {
+    connDot.className = "dot offline";
+    connText.textContent = "Disconnected";
+    // The browser lost contact with the backend itself here (not just the
+    // backend with the pump) - status updates (including any future
+    // "reconnected" signal) can't arrive at all until the socket comes
+    // back, so show the same alarm rather than silently going stale.
+    cableDangerBanner.classList.remove("hidden");
+    setTimeout(connectWS, 1500);
+  };
   ws.onerror = () => ws.close();
   ws.onmessage = (ev) => {
     latestStatus = JSON.parse(ev.data);
@@ -607,6 +650,17 @@ function updateDispCalc() {
 updateDispCalc();
 
 let dispensingOn = false;
+// Local per-run choice, not synced from the pump like Dashboard's dirBtn -
+// Dispensing doesn't drive the motor continuously, it just needs to know
+// which way to run the NEXT dispense (and therefore which way suck-back
+// should run: always the opposite of this).
+let dispForward = true;
+const dispDirBtn = document.getElementById("dispDirBtn");
+const dispDirLabel = document.getElementById("dispDirLabel");
+dispDirBtn.addEventListener("click", () => {
+  dispForward = !dispForward;
+  dispDirLabel.textContent = dispForward ? "Forward" : "Reverse";
+});
 
 dispToggleBtn.addEventListener("click", async () => {
   const data = await postJSON("/api/dispensing/toggle", { on: !dispensingOn });
@@ -623,6 +677,7 @@ document.getElementById("dispStartBtn").addEventListener("click", () => {
     time: parseFloat(dispTime.value),
     pause: parseFloat(dispPause.value),
     repeat: parseInt(dispRepeat.value, 10),
+    forward: dispForward,
   });
 });
 
@@ -640,6 +695,85 @@ function updateDispensingUI(d) {
   dispCycleCounter.textContent = `${d.cycle || 0} / ${d.total_cycles || 0}`;
 }
 
+// ---------- On-screen numeric keypad ----------
+// Real HMI touchscreen panels don't reliably have a physical keyboard
+// attached, so tapping a numeric field opens this instead of depending on
+// the OS's own on-screen keyboard (not guaranteed to be enabled on every
+// panel PC, and would visually collide with a custom UI anyway). Typing on
+// an actual keyboard still works too, if one happens to be attached - see
+// the keydown listener below. The field itself is untouched otherwise
+// (still typable directly, native up/down spinner still works) - this is
+// purely an additional way in, not a replacement for the old one.
+const numpadOverlay = document.getElementById("numpadOverlay");
+const numpadTitle = document.getElementById("numpadTitle");
+const numpadReadout = document.getElementById("numpadReadout");
+let numpadTarget = null; // the <input> currently being edited, if any
+let numpadValue = "0";
+let numpadFresh = true; // true = next digit press starts a new number instead of appending to the old one
+
+function openNumpad(input, label) {
+  numpadTarget = input;
+  numpadValue = String(parseInt(input.value, 10) || 0);
+  numpadFresh = true;
+  numpadTitle.textContent = label;
+  numpadReadout.textContent = numpadValue;
+  numpadOverlay.classList.remove("hidden");
+}
+
+function closeNumpad() {
+  numpadOverlay.classList.add("hidden");
+  numpadTarget = null;
+}
+
+function numpadPressDigit(d) {
+  if (numpadFresh) { numpadValue = ""; numpadFresh = false; }
+  // Every field this feeds (H/M/S) tops out at 2 digits (23 or 59) - a 3rd
+  // digit would just get clamped away the instant it left the keypad.
+  if (numpadValue.length >= 2) return;
+  numpadValue = (numpadValue === "0" ? "" : numpadValue) + d;
+  numpadReadout.textContent = numpadValue || "0";
+}
+
+function numpadBackspace() {
+  numpadValue = numpadValue.slice(0, -1);
+  numpadReadout.textContent = numpadValue || "0";
+}
+
+function numpadClear() {
+  numpadValue = "0";
+  numpadFresh = true;
+  numpadReadout.textContent = numpadValue;
+}
+
+function numpadConfirm() {
+  if (!numpadTarget) return;
+  const min = Number(numpadTarget.min), max = Number(numpadTarget.max);
+  const v = Math.min(max, Math.max(min, parseInt(numpadValue, 10) || 0));
+  numpadTarget.value = v;
+  closeNumpad();
+}
+
+document.querySelectorAll(".numpad-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const key = btn.dataset.key;
+    if (key === "clear") numpadClear();
+    else if (key === "back") numpadBackspace();
+    else numpadPressDigit(key);
+  });
+});
+document.getElementById("numpadOkBtn").addEventListener("click", numpadConfirm);
+document.getElementById("numpadCancelBtn").addEventListener("click", closeNumpad);
+numpadOverlay.addEventListener("click", (e) => {
+  if (e.target === numpadOverlay) closeNumpad(); // backdrop click = cancel
+});
+document.addEventListener("keydown", (e) => {
+  if (numpadOverlay.classList.contains("hidden")) return;
+  if (e.key >= "0" && e.key <= "9") { numpadPressDigit(e.key); e.preventDefault(); }
+  else if (e.key === "Backspace") { numpadBackspace(); e.preventDefault(); }
+  else if (e.key === "Enter") { numpadConfirm(); e.preventDefault(); }
+  else if (e.key === "Escape") { closeNumpad(); e.preventDefault(); }
+});
+
 // ---------- Timing ----------
 // A wall-clock scheduler, not a countdown - Start/Stop fire at the actual
 // clock time you set, matching the old project's Timing tab exactly.
@@ -653,6 +787,11 @@ const timingNow = document.getElementById("timingNow");
 // arrows - typing directly (e.g. "277" for hours) bypasses them entirely,
 // so nothing was actually stopping an out-of-range value from being sent.
 // Clamping on "input" catches it the moment it's typed, not just on submit.
+// This is a deliberate JS-side clamp rather than trusting the browser's own
+// number-input min/max enforcement - that enforcement isn't consistent
+// across webview engines, which is exactly what made Suck-Back's angle
+// field (see renderSuckbackPanel) silently cap out early instead of
+// allowing the full documented 0-360 range.
 ["timingStartH", "timingStartM", "timingStartS", "timingStopH", "timingStopM", "timingStopS"].forEach(id => {
   const el = document.getElementById(id);
   const min = Number(el.min), max = Number(el.max);
@@ -663,9 +802,54 @@ const timingNow = document.getElementById("timingNow");
   });
 });
 
+// Tapping any Start/Stop H/M/S box opens the on-screen keypad above, with
+// the title telling you which of the 6 fields you're actually setting -
+// easy to lose track of otherwise, since Start and Stop each have their
+// own H/M/S trio that look identical at a glance.
+const TIMING_FIELD_LABELS = {
+  timingStartH: "Start Time — Hours", timingStartM: "Start Time — Minutes", timingStartS: "Start Time — Seconds",
+  timingStopH: "Stop Time — Hours", timingStopM: "Stop Time — Minutes", timingStopS: "Stop Time — Seconds",
+};
+["timingStartH", "timingStartM", "timingStartS", "timingStopH", "timingStopM", "timingStopS"].forEach(id => {
+  document.getElementById(id).addEventListener("click", (e) => openNumpad(e.target, TIMING_FIELD_LABELS[id]));
+});
+
+// Small +/- stepper button helper - tapping is easier than typing on a
+// touchscreen, but typing still works too. Currently only used by
+// Suck-Back's angle field (see renderSuckbackPanel) with wrap=false, which
+// stops dead at the boundary instead of rolling over, since an angle isn't
+// a repeating clock face. Timing's H/M/S fields used to have these too,
+// but were reverted to plain boxes per user feedback - the clamp-on-input
+// logic above, plus the native up/down spinner that comes free with
+// <input type="number">, is enough on its own for a clock face and takes
+// less screen space.
+function wireStepBtn(btn, wrap) {
+  btn.addEventListener("click", () => {
+    const input = document.getElementById(btn.dataset.target);
+    if (!input) return;
+    const min = Number(input.min), max = Number(input.max);
+    const dir = Number(btn.dataset.dir);
+    let v = (parseInt(input.value, 10) || 0) + dir;
+    if (wrap) {
+      if (v > max) v = min;
+      if (v < min) v = max;
+    } else {
+      v = Math.min(max, Math.max(min, v));
+    }
+    input.value = v;
+  });
+}
+
 let timingOn = false;
 let timingStartEn = false;
 let timingStopEn = false;
+let timingForward = true;
+const timingDirBtn = document.getElementById("timingDirBtn");
+const timingDirLabel = document.getElementById("timingDirLabel");
+timingDirBtn.addEventListener("click", () => {
+  timingForward = !timingForward;
+  timingDirLabel.textContent = timingForward ? "Forward" : "Reverse";
+});
 
 timingToggleBtn.addEventListener("click", async () => {
   const data = await postJSON("/api/timing/toggle", { on: !timingOn });
@@ -700,7 +884,7 @@ document.getElementById("timingActivateBtn").addEventListener("click", () => {
     stop_s: parseInt(document.getElementById("timingStopS").value, 10) || 0,
     stop_freq: document.querySelector('input[name="stopFreq"]:checked').value,
     rpm: Number(rpmSlider.value) || 60,
-    forward: true,
+    forward: timingForward,
   });
 });
 
@@ -807,11 +991,19 @@ const calActual = document.getElementById("calActual");
 const calStatus = document.getElementById("calStatus");
 const calFactor = document.getElementById("calFactor");
 
+let calForward = true;
+const calDirBtn = document.getElementById("calDirBtn");
+const calDirLabel = document.getElementById("calDirLabel");
+calDirBtn.addEventListener("click", () => {
+  calForward = !calForward;
+  calDirLabel.textContent = calForward ? "Forward" : "Reverse";
+});
+
 document.getElementById("calRunBtn").addEventListener("click", async () => {
   const data = await postJSON("/api/calibration/run", {
     vol: parseFloat(calVol.value),
     rpm: Number(rpmSlider.value) || 60,
-    forward: true,
+    forward: calForward,
   });
   if (data.ok) {
     calActual.value = calVol.value; // starting guess, refined after measuring
@@ -848,4 +1040,60 @@ function updateCalibrationUI(c) {
   if (!c) return;
   calStatus.textContent = c.status || "Run calibration to start";
   calFactor.textContent = (c.factor !== undefined ? c.factor : 1.0).toFixed(4);
+}
+
+// ---------- Restore last session's field values ----------
+// Dispensing/Timing/Calibration's input fields (and the Dashboard RPM
+// slider) used to reset to their hardcoded HTML defaults on every app
+// restart, even though the actual device config (tube/suckback/
+// calibration factor/COM port) already persisted correctly - closing and
+// reopening the app meant re-typing whatever job was set up. Each value
+// here is saved server-side (settings.json) at the moment it's actually
+// USED - Dispensing Start, Timing Activate, Calibration Run/Apply, the RPM
+// slider settling - see app.py - and restored once here, on load.
+//
+// Deliberately does NOT restore dispensingOn/timingOn (the master ON/OFF
+// toggles that claim the motor lock) or any active/running state - those
+// always start fresh/off, on purpose. Restoring a toggle as already-ON
+// would let the motor lock get claimed - and for Timing, a schedule start
+// firing - without the operator explicitly asking for it again this
+// session, which is a safety issue, not a convenience. Start/Stop enabled
+// (timingStartEn/timingStopEn) IS restored, since those alone can't move
+// anything - only clicking Activate Timer afterward can, same as always.
+function restoreLastSession(s) {
+  dispVol.value = s.last_disp_vol;
+  dispTime.value = s.last_disp_time;
+  dispPause.value = s.last_disp_pause;
+  dispRepeat.value = s.last_disp_repeat;
+  dispForward = s.last_disp_forward;
+  dispDirLabel.textContent = dispForward ? "Forward" : "Reverse";
+  updateDispCalc(); // .value= doesn't fire "input", so the RPM preview needs a manual nudge
+
+  document.getElementById("timingStartH").value = s.last_timing_start_h;
+  document.getElementById("timingStartM").value = s.last_timing_start_m;
+  document.getElementById("timingStartS").value = s.last_timing_start_s;
+  document.getElementById("timingStopH").value = s.last_timing_stop_h;
+  document.getElementById("timingStopM").value = s.last_timing_stop_m;
+  document.getElementById("timingStopS").value = s.last_timing_stop_s;
+  const startFreqEl = document.querySelector(`input[name="startFreq"][value="${s.last_timing_start_freq}"]`);
+  if (startFreqEl) startFreqEl.checked = true;
+  const stopFreqEl = document.querySelector(`input[name="stopFreq"][value="${s.last_timing_stop_freq}"]`);
+  if (stopFreqEl) stopFreqEl.checked = true;
+  timingForward = s.last_timing_forward;
+  timingDirLabel.textContent = timingForward ? "Forward" : "Reverse";
+  timingStartEn = s.last_timing_start_enabled;
+  timingStartEnBtn.textContent = timingStartEn ? "ON" : "OFF";
+  timingStartEnBtn.className = "toggle-btn small " + (timingStartEn ? "on" : "off");
+  timingStopEn = s.last_timing_stop_enabled;
+  timingStopEnBtn.textContent = timingStopEn ? "ON" : "OFF";
+  timingStopEnBtn.className = "toggle-btn small " + (timingStopEn ? "on" : "off");
+
+  calVol.value = s.last_cal_vol;
+  calActual.value = s.last_cal_actual;
+  calForward = s.last_cal_forward;
+  calDirLabel.textContent = calForward ? "Forward" : "Reverse";
+
+  const rpm = Math.round(s.last_rpm);
+  rpmSlider.value = rpm;
+  rpmVal.textContent = rpm;
 }

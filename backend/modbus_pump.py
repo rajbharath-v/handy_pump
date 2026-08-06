@@ -20,9 +20,20 @@ old two-motor project was built for, not the full V Series register set.
 """
 
 from pymodbus.client import ModbusSerialClient
+from pymodbus.pdu.register_read_message import ReadHoldingRegistersResponse
+import logging
 import struct
 import threading
 import time
+
+# Child of the root logger set up in main.py - propagates there
+# automatically, no extra configuration needed here. These were previously
+# silent `except Exception: pass`/`result = None` catches with no trace at
+# all - fine for an ordinary "pump didn't answer in time" (expected,
+# happens on every real disconnect), but it also meant a genuine bug (e.g.
+# a missing dependency in the packaged .exe) would look IDENTICAL to a
+# disconnected pump, with zero way to tell them apart after the fact.
+log = logging.getLogger("modbus_pump")
 
 REG_START_STOP = 1000  # confirmed working by physically watching the motor start/stop
 REG_DIRECTION = 1001   # confirmed working by physically watching the motor reverse
@@ -87,16 +98,42 @@ class Pump:
         if elapsed < SETTLE_TIME:
             time.sleep(SETTLE_TIME - elapsed)
 
+    def _ensure_connected_locked(self):
+        """Caller must already hold self._lock. pymodbus does NOT silently
+        reopen the serial port on its own once it's closed/was never opened
+        (e.g. the app started before the USB-RS485 adapter was plugged in,
+        or a previous failed transaction left the handle dead) - without
+        this, Check Connection could keep reporting "not connected" forever
+        even after the cable is physically plugged back in, and the only
+        way to recover was a full Settings -> Save & Reconnect (which
+        builds an entirely new client). Checking client.connected is just a
+        cheap attribute read, so this costs effectively nothing on the
+        happy path where the port is already open. Wrapped in one broad
+        try/except (covering the .connected read itself, not just
+        .connect()) so that if this pymodbus version doesn't expose
+        .connected the way expected, it degrades to "do nothing" instead
+        of raising - an uncaught exception here would otherwise escape
+        read_status() entirely and crash the whole status websocket, which
+        would look to the user exactly like a real disconnect even though
+        the pump was fine the whole time."""
+        try:
+            if not self.client.connected:
+                self.client.connect()
+        except Exception:
+            log.warning("_ensure_connected_locked(): client.connect() raised", exc_info=True)
+
     def _write_with_retry_locked(self, fn, max_attempts: int = WRITE_ATTEMPTS) -> bool:
         """Retry a write a few times in place. Caller must already hold
         self._lock - this never acquires it, so it can be safely combined
         with other locked operations without deadlocking on Python's
         non-reentrant Lock."""
         for attempt in range(max_attempts):
+            self._ensure_connected_locked()
             self._settle_locked()
             try:
                 result = fn()
             except Exception:
+                log.warning("_write_with_retry_locked(): write attempt %d raised", attempt + 1, exc_info=True)
                 result = None
             self._last_txn_time = time.time()
             if result is not None and not result.isError():
@@ -113,12 +150,14 @@ class Pump:
         """Caller must already hold self._lock."""
         reg = None
         for attempt in range(max_attempts):
+            self._ensure_connected_locked()
             self._settle_locked()
             try:
                 reg = self.client.read_holding_registers(
                     STATUS_READ_START, STATUS_READ_COUNT, slave=self.slave_id
                 )
             except Exception:
+                log.warning("_read_status_locked(): read attempt %d raised", attempt + 1, exc_info=True)
                 reg = None
             self._last_txn_time = time.time()
             if reg is not None and not reg.isError():
@@ -126,11 +165,6 @@ class Pump:
             if attempt < max_attempts - 1:
                 time.sleep(WRITE_RETRY_DELAY)
 
-        if reg is None or reg.isError():
-            return {"connected": False}
-        ...  # rest unchanged
-
-        from pymodbus.pdu.register_read_message import ReadHoldingRegistersResponse
         if reg is None or reg.isError() or not isinstance(reg, ReadHoldingRegistersResponse):
             return {"connected": False}
 
